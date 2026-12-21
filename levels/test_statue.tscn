@@ -1,0 +1,241 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/statue.tscn" id="2_statue"]
+[ext_resource type="Script" path="res://scripts/statue/light_zone.gd" id="3_zone"]
+[ext_resource type="Script" path="res://scripts/debug/debug_hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/levels/runtime_navmesh_bake.gd" id="5_nav"]
+
+[sub_resource type="NavigationMesh" id="NavMesh_1"]
+geometry_parsed_geometry_type = 1
+geometry_collision_mask = 4
+geometry_source_geometry_mode = 1
+geometry_source_group_name = &"navigation_geometry"
+agent_height = 2.0
+agent_radius = 0.5
+agent_max_climb = 0.25
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 1
+background_color = Color(0.02, 0.02, 0.03, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.35, 0.35, 0.42, 1)
+ambient_light_energy = 0.35
+tonemap_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Mat_floor"]
+albedo_color = Color(0.36, 0.34, 0.31, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_wall"]
+albedo_color = Color(0.55, 0.52, 0.48, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_lamp"]
+albedo_color = Color(0.2, 0.18, 0.16, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_bulb"]
+albedo_color = Color(1, 0.85, 0.6, 1)
+emission_enabled = true
+emission = Color(1, 0.8, 0.5, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="BoxShape3D" id="Shape_floor"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="BoxMesh" id="Mesh_floor"]
+material = SubResource("Mat_floor")
+size = Vector3(20, 1, 20)
+
+[sub_resource type="BoxShape3D" id="Shape_wall_x"]
+size = Vector3(20, 3, 0.4)
+
+[sub_resource type="BoxMesh" id="Mesh_wall_x"]
+material = SubResource("Mat_wall")
+size = Vector3(20, 3, 0.4)
+
+[sub_resource type="BoxShape3D" id="Shape_wall_z"]
+size = Vector3(0.4, 3, 20)
+
+[sub_resource type="BoxMesh" id="Mesh_wall_z"]
+material = SubResource("Mat_wall")
+size = Vector3(0.4, 3, 20)
+
+[sub_resource type="BoxShape3D" id="Shape_pillar"]
+size = Vector3(1, 3, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_pillar"]
+material = SubResource("Mat_wall")
+size = Vector3(1, 3, 1)
+
+[sub_resource type="BoxShape3D" id="Shape_low"]
+size = Vector3(3, 1.1, 0.3)
+
+[sub_resource type="BoxMesh" id="Mesh_low"]
+material = SubResource("Mat_wall")
+size = Vector3(3, 1.1, 0.3)
+
+[sub_resource type="CylinderMesh" id="Mesh_post"]
+material = SubResource("Mat_lamp")
+top_radius = 0.05
+bottom_radius = 0.12
+height = 2.5
+
+[sub_resource type="SphereMesh" id="Mesh_bulb"]
+material = SubResource("Mat_bulb")
+radius = 0.15
+height = 0.3
+
+[sub_resource type="CylinderShape3D" id="Shape_zone"]
+height = 3.0
+radius = 2.5
+
+[node name="TestStatue" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Floor" type="StaticBody3D" parent="." groups=["navigation_geometry"]]
+collision_layer = 4
+collision_mask = 0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("Mesh_floor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("Shape_floor")
+
+[node name="Walls" type="StaticBody3D" parent="." groups=["navigation_geometry"]]
+collision_layer = 4
+collision_mask = 0
+
+[node name="NorthMesh" type="MeshInstance3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -10)
+mesh = SubResource("Mesh_wall_x")
+
+[node name="North" type="CollisionShape3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -10)
+shape = SubResource("Shape_wall_x")
+
+[node name="SouthMesh" type="MeshInstance3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 10)
+mesh = SubResource("Mesh_wall_x")
+
+[node name="South" type="CollisionShape3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 10)
+shape = SubResource("Shape_wall_x")
+
+[node name="EastMesh" type="MeshInstance3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1.5, 0)
+mesh = SubResource("Mesh_wall_z")
+
+[node name="East" type="CollisionShape3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1.5, 0)
+shape = SubResource("Shape_wall_z")
+
+[node name="WestMesh" type="MeshInstance3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 1.5, 0)
+mesh = SubResource("Mesh_wall_z")
+
+[node name="West" type="CollisionShape3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 1.5, 0)
+shape = SubResource("Shape_wall_z")
+
+[node name="Pillar" type="StaticBody3D" parent="." groups=["navigation_geometry"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.5, 0)
+collision_layer = 4
+collision_mask = 0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Pillar"]
+mesh = SubResource("Mesh_pillar")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Pillar"]
+shape = SubResource("Shape_pillar")
+
+[node name="LowWall" type="StaticBody3D" parent="." groups=["navigation_geometry"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.55, -1)
+collision_layer = 4
+collision_mask = 0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="LowWall"]
+mesh = SubResource("Mesh_low")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LowWall"]
+shape = SubResource("Shape_low")
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavMesh_1")
+script = ExtResource("5_nav")
+
+[node name="Lamp" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, -6)
+
+[node name="Post" type="MeshInstance3D" parent="Lamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+mesh = SubResource("Mesh_post")
+
+[node name="Bulb" type="MeshInstance3D" parent="Lamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+mesh = SubResource("Mesh_bulb")
+
+[node name="Light" type="OmniLight3D" parent="Lamp"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+light_color = Color(1, 0.82, 0.58, 1)
+light_energy = 2.5
+shadow_enabled = true
+omni_range = 4.5
+
+[node name="LightZone" type="Area3D" parent="Lamp"]
+collision_layer = 0
+collision_mask = 2
+monitorable = false
+script = ExtResource("3_zone")
+light_path = NodePath("../Light")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Lamp/LightZone"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("Shape_zone")
+
+[node name="Statue" parent="." instance=ExtResource("2_statue")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+debug_tint = true
+
+[node name="Player" parent="." instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+
+[node name="DebugHUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")
+player_path = NodePath("../Player")
+statue_path = NodePath("../Statue")
+
+[node name="Crosshair" type="Label" parent="DebugHUD"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -10.0
+offset_top = -14.0
+offset_right = 10.0
+offset_bottom = 14.0
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Prompt" type="Label" parent="DebugHUD"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150.0
+offset_top = 24.0
+offset_right = 150.0
+offset_bottom = 50.0
+horizontal_alignment = 1
+
+[node name="Info" type="Label" parent="DebugHUD"]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 800.0
+offset_bottom = 120.0

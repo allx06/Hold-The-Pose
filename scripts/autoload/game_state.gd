@@ -5,6 +5,7 @@ extends Node
 signal clue_found(clue_id: StringName)
 signal film_changed(film_left: int)
 signal checkpoint_changed(checkpoint_id: StringName)
+signal player_died(deaths: int)
 
 ## The three clues needed to unlock the portrait at the easel.
 const ALL_CLUES: Array[StringName] = [&"sketchbook", &"class_photo", &"teachers_note"]
@@ -13,6 +14,7 @@ const DEFAULT_FILM := 3
 var clues_found: Array[StringName] = []
 var film_left: int = DEFAULT_FILM
 var current_checkpoint: StringName = &""
+var deaths := 0
 
 
 func add_clue(clue_id: StringName) -> void:
@@ -56,5 +58,15 @@ func set_checkpoint(checkpoint_id: StringName, film: int = DEFAULT_FILM) -> void
 ## Clears all progress for a new game.
 func new_game() -> void:
 	clues_found.clear()
+	deaths = 0
 	current_checkpoint = &""
 	reset_film()
+
+
+## Called after the death scare. Counts the death and reloads the current scene.
+## Clues stay because GameState is an autoload. Phase 2.3 will restore room checkpoints
+## (statue positions and spawn point) instead of reloading the whole scene.
+func respawn() -> void:
+	deaths += 1
+	player_died.emit(deaths)
+	get_tree().reload_current_scene.call_deferred()
