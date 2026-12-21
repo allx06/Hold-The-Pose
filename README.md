@@ -7,7 +7,7 @@ Mai explores a burned art school where plaster statues move only when they are n
 ## Getting started
 
 1. Install [Git](https://git-scm.com/) and [Git LFS](https://git-lfs.com/), then run `git lfs install` once.
-2. Clone: `git clone https://github.com/allx06/hold-the-pose.git`
+2. Clone: `git clone https://github.com/allx06/Hold-The-Pose.git`
 3. Open Godot 4.8 (stable), choose **Import**, and pick `project.godot` in the cloned folder.
 
 Textures, audio, models and fonts are stored with Git LFS (see `.gitattributes`).
