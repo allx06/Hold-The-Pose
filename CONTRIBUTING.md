@@ -146,6 +146,9 @@ Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/tes
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_school_layout.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_studio_tutorial.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_plaster_room.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_sculpture_hall.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_basement.gd
+Godot_v4.8-stable_win64_console.exe --headless --fixed-fps 60 --path . --script res://tests/test_school_playthrough.gd
 ```
 
 Run without `--headless` to also test mouse look. `test_phase1_done_when.gd` simulates six minutes of play with
@@ -251,5 +254,27 @@ at the foot of the ladder. Turning any of the three `Mirrors` toward its route p
 watches. The camera flash (6 s) is the way out if she climbed without setting a mirror. A photo of the wall under the
 frame reveals "Ann" in chalk (`ChalkAnn`, a `PhotoSecret`, flag `plaster_chalk`).
 
-Still placeholders: the sculpture hall's tall figures and balcony route (4.4; the letter sits on a pedestal), and the
-basement's fuse puzzle and sign-in sheet (4.5).
+Sculpture hall (4.4, 2nd floor): two tall figures (`TallSouth`, `TallNorth`) start in the south bay and wake when Mai
+steps into the side corridor along the west wall (`Triggers/SculptureEntry`). The corridor's two doorways are normal
+height, so the figures can never come in (their navmesh is carved there by `NoTallFigures*` obstacles, and the plain
+`Doorways` thresholds stop anything taller than 2.4 m). The arch between the bays has a gate (`ArchDoor`, not usable by
+hand) worked by `GateWinch` at the corridor's south end. Intended solution: wait there until both figures crowd the
+south doorway, drop the gate, walk north through the corridor into the north bay and climb the stairs to the balcony,
+where Ms. Reyes's letter lies on a lectern. The winch refuses to drop the gate on a figure standing under the arch.
+
+Basement storeroom (4.5): Mai's flashlight dies at the door (`Triggers/BasementEntry`; `Flashlight.set_dead`), and
+both practice models (`BasementWest`, `BasementEast`) wake. In the dark only the camera flash holds them, so each trip
+down starts with a spare roll of film (+3 shots, `SPARE_FILM` in `school.gd`). The three `Fuses` (`FusePickup`) show
+only in photos; once a photo catches one, it glints and can be picked up. All three in the `FuseBox` by the door
+turn on the basement lamps (flag `basement_power`) and bring the flashlight back. The burned sign-in sheet on the desk
+at the back can only be reached once the lights are on.
+
+Main studio finale setup (4.6): once the sketchbook, class photo, letter and sign-in sheet are all found, the portrait
+offers "Finish the portrait"; using it sets `finale_ready` and shows a placeholder end card until the drawing
+finale arrives in Phase 5.
+
+Balancing (4.7): `tests/test_school_playthrough.gd` plays the whole school on Normal from a new game to the finale
+setup, three times, using each room's intended solution while glancing back every 3 to 4 s and flashing any statue
+that gets within 2.6 m. It checks that every run finishes, with 0 to 2 restarts in each room. Its times are a
+bot's walking time (about 2.5 to 3.5 minutes for the whole school), far below a person's, so the 30 to 45 minute
+target still needs a human playtest.

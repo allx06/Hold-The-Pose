@@ -5,7 +5,7 @@ extends SceneTree
 const SCHOOL := "res://levels/school.tscn"
 const ROOMS := {
 	"classroom": Vector3(-6.5, 0, -11), "plaster room": Vector3(-6.5, 0, -23.5), "main studio": Vector3(7.5, 0, -12),
-	"sculpture hall (2F)": Vector3(10, 4.5, -40), "basement": Vector3(-3, -4.5, -40),
+	"sculpture hall (2F)": Vector3(5.9, 4.5, -39), # its side corridor: the hall itself is cut off for statues, "basement": Vector3(-3, -4.5, -40),
 }
 
 var _failures := 0

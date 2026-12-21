@@ -13,6 +13,8 @@ signal toggled_on_off(is_on: bool)
 @export_flags_3d_physics var blocking_mask := 4 | 16
 
 var is_on := false
+## A dead flashlight stays off until revived (the basement, Phase 4.5).
+var is_dead := false
 
 var _base_energy := 1.0
 var _flicker_distance := 4.0
@@ -36,11 +38,25 @@ func toggle() -> void:
 
 
 func set_on(value: bool) -> void:
+	if is_dead:
+		value = false
 	if value == is_on and visible == value:
 		return
 	is_on = value
 	visible = value
 	toggled_on_off.emit(is_on)
+
+
+## Kills the flashlight (off, and F does nothing) or brings it back on.
+func set_dead(dead: bool) -> void:
+	if dead == is_dead:
+		return
+	is_dead = dead
+	if dead:
+		flicker_burst(0.6)
+		set_on(false)
+	else:
+		set_on(true)
 
 
 ## Flickers hard for `seconds` (scripted story moments).

@@ -11,6 +11,8 @@ extends Node3D
 
 const CLASSROOM := &"classroom"
 const FIRST_THREE: Array[StringName] = [&"sketchbook", &"class_photo", &"teachers_letter"]
+const ALL_FOUR: Array[StringName] = [&"sketchbook", &"class_photo", &"teachers_letter", &"sign_in_sheet"]
+const SPARE_FILM := 3
 const STUDIO := &"studio"
 const PLASTER := &"plaster_room"
 const EASEL_SPOT := Vector3(8.1, 0, -12)
@@ -36,6 +38,16 @@ const EASEL_SPOT := Vector3(8.1, 0, -12)
 @onready var plaster_model: Statue = $Statues/PlasterModel
 @onready var plaster_entry: TriggerArea = $Triggers/PlasterEntry
 @onready var climb_start: TriggerArea = $Triggers/ClimbStart
+@onready var tall_south: Statue = $Statues/TallSouth
+@onready var tall_north: Statue = $Statues/TallNorth
+@onready var sculpture_entry: TriggerArea = $Triggers/SculptureEntry
+@onready var basement_west: Statue = $Statues/BasementWest
+@onready var basement_east: Statue = $Statues/BasementEast
+@onready var basement_entry: TriggerArea = $Triggers/BasementEntry
+@onready var basement_exit: TriggerArea = $Triggers/BasementExit
+@onready var fuse_box: FuseBox = $FuseBox
+@onready var sign_in_sheet: Clue = $SignInSheet
+var _spare_film_loaded := false
 
 var _game_state: Node
 ## The doorway moment (4.2): 0 = not armed, 1 = waiting for Mai to look away from the doorway,
@@ -50,6 +62,7 @@ func _ready() -> void:
 	Statue.set_room_cap(CLASSROOM, 2 if has_sketchbook else 1)
 	Statue.set_room_cap(STUDIO, 1)
 	Statue.set_room_cap(PLASTER, 2)
+	Statue.set_room_cap(&"basement", 2)
 
 	if _game_state and _game_state.has_checkpoint_spawn:
 		var spawn: Transform3D = _game_state.checkpoint_spawn
@@ -66,6 +79,12 @@ func _ready() -> void:
 	studio_exit.one_shot = false
 	plaster_entry.triggered.connect(_on_plaster_entered)
 	climb_start.triggered.connect(_on_climb_started)
+	sculpture_entry.triggered.connect(_on_sculpture_entered)
+	basement_entry.one_shot = false
+	basement_entry.triggered.connect(_on_basement_entered)
+	basement_exit.one_shot = false
+	basement_exit.triggered.connect(_on_basement_left)
+	fuse_box.powered.connect(_on_basement_powered)
 	_doorway_layer = doorway_statue.collision_layer
 	_hide_doorway_statue()
 	plate.pressed_changed.connect(_on_plate_changed)
@@ -99,11 +118,24 @@ func _ready() -> void:
 		_wake_plaster.call_deferred(false)
 	if _has_clue(&"class_photo"):
 		stair_gate.open(true)
+	if _has_flag(&"sculpture_entered") and not _has_clue(&"teachers_letter"):
+		_wake_sculpture.call_deferred()
+	if sign_in_sheet:
+		_set_reachable(sign_in_sheet, _has_flag(&"basement_power"))
+	if _has_flag(&"basement_power"):
+		_set_basement_lights(true)
+	if _has_flag(&"basement_entered") and not _has_clue(&"sign_in_sheet"):
+		_wake_basement.call_deferred()
+	if _has_all(ALL_FOUR):
+		portrait.interact_prompt = "Finish the portrait"
 	if _has_all(FIRST_THREE):
 		basement_door.open(true)
 
 
 func _on_portrait_inspected() -> void:
+	if _has_all(ALL_FOUR):
+		_start_finale()
+		return
 	if _has_flag(&"story_started"):
 		return
 	if _game_state:
@@ -162,6 +194,9 @@ func _on_clue_found(clue_id: StringName) -> void:
 		basement_door.open()
 		_game_state.set_flag(&"fire_bell_rang")
 		_game_state.say("The fire bell rings once. Somewhere below, a heavy door swings open.", 5.0)
+	if clue_id in ALL_FOUR and _has_all(ALL_FOUR):
+		portrait.interact_prompt = "Finish the portrait"
+		_game_state.say("Eyes, hands, face, and her name. The portrait in the studio is waiting.", 5.0)
 
 
 func _drawer_items() -> Array[CollisionObject3D]:
@@ -275,3 +310,73 @@ func _wake_plaster(climbed: bool) -> void:
 	plaster_model.wake()
 	if climbed:
 		plaster_mirror_bound.wake()
+
+
+# --- Sculpture hall (4.4) -----------------------------------------------------------------------------------
+
+## Both tall figures wake when Mai steps into the side corridor.
+func _on_sculpture_entered() -> void:
+	if _has_clue(&"teachers_letter"):
+		return
+	if _game_state and not _has_flag(&"sculpture_entered"):
+		_game_state.set_flag(&"sculpture_entered")
+		_game_state.say("Two figures, taller than any door. The side corridor is too low for them.", 5.0)
+	_wake_sculpture()
+
+
+func _wake_sculpture() -> void:
+	tall_south.wake()
+	tall_north.wake()
+
+
+# --- Basement (4.5) -----------------------------------------------------------------------------------------
+
+func _on_basement_entered() -> void:
+	if _has_flag(&"basement_power"):
+		return
+	if not _spare_film_loaded and _game_state:
+		# The dark room eats film (fuses and models both need the flash), so each trip down starts with a spare roll.
+		_spare_film_loaded = true
+		_game_state.add_shots(SPARE_FILM)
+		_game_state.say("You load the spare roll of film. +%d shots." % SPARE_FILM, 3.0)
+	player.get_flashlight().set_dead(true)
+	if _game_state and not _has_flag(&"basement_entered"):
+		_game_state.set_flag(&"basement_entered")
+		_game_state.say("Your flashlight sputters out. Down here, only the camera's flash shows anything.", 5.0)
+	if not _has_clue(&"sign_in_sheet"):
+		_wake_basement()
+
+
+func _on_basement_left() -> void:
+	player.get_flashlight().set_dead(false)
+
+
+func _wake_basement() -> void:
+	basement_west.wake()
+	basement_east.wake()
+
+
+func _on_basement_powered() -> void:
+	_set_basement_lights(true)
+	player.get_flashlight().set_dead(false)
+	if _game_state:
+		_game_state.say("The last fuse clicks in. The lights stutter on, all the way up the stairs.", 5.0)
+
+
+func _set_basement_lights(on: bool) -> void:
+	for name in [^"Lamps/BasementLampEast/LightZone", ^"Lamps/BasementLampWest/LightZone", ^"Lamps/BasementLampDesk/LightZone"]:
+		var zone := get_node_or_null(name) as LightZone
+		if zone:
+			zone.enabled = on
+	if sign_in_sheet and is_instance_valid(sign_in_sheet):
+		_set_reachable(sign_in_sheet, on)
+
+
+# --- Main studio, finale setup (4.6) ------------------------------------------------------------------------
+
+## With the eyes, hands, face and signature all found, the easel is ready for the drawing finale (Phase 5).
+func _start_finale() -> void:
+	if _game_state:
+		_game_state.set_flag(&"finale_ready")
+	get_tree().call_group(&"hud", &"show_end_panel",
+		"Ann's portrait is ready to finish.\n(The drawing finale comes in Phase 5.)")

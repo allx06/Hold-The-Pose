@@ -35,6 +35,9 @@ func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 func _run() -> void:
+	# These checks use the Normal numbers. Play on Normal and put the saved choice back at the end.
+	var saved_difficulty: int = root.get_node("GameState").difficulty
+	root.get_node("GameState").set_difficulty(1)
 	level = load("res://levels/test_statue.tscn").instantiate()
 	for n in ["Statue", "Statue2"]:
 		level.get_node(n).start_awake = false
@@ -169,6 +172,7 @@ func _run() -> void:
 	gs.set_difficulty(gs.Difficulty.HARD)
 	_check(StatueTuning.current(statue) == hard, "GameState.set_difficulty switches the tuning")
 	gs.set_difficulty(gs.Difficulty.NORMAL)
+	gs.set_difficulty(saved_difficulty)
 
 	print("\n%s: %d failure(s)" % ["OK" if _failures == 0 else "FAILED", _failures])
 	quit(1 if _failures > 0 else 0)

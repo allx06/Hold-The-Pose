@@ -100,6 +100,12 @@ func refill_shots() -> void:
 	shots_changed.emit(shots_left)
 
 
+## Adds film on top of what is left (the basement's spare roll).
+func add_shots(count: int) -> void:
+	shots_left += count
+	shots_changed.emit(shots_left)
+
+
 func set_checkpoint(checkpoint_id: StringName, spawn: Variant = null) -> void:
 	if checkpoint_id == current_checkpoint:
 		return

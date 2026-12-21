@@ -283,24 +283,89 @@ func _build() -> void:
 		mirror.rotation.y = m[2]
 		_add(mirrors, mirror)
 
-	# --- Sculpture hall (2nd floor): placeholder for Phase 4.4. The teacher's letter is on a pedestal.
+	# --- Sculpture hall (Phase 4.4, 2nd floor). A side corridor runs along the west wall from the stair landing;
+	# its two doorways are normal height, so the tall figures can never come in (their navmesh is carved there
+	# too, so they don't try). The rest of the hall is two bays joined by a tall arch with a gate, worked by a winch in the corridor.
+	# The balcony along the north wall, reached by a ramp in the north bay, holds Ms. Reyes's letter.
+	# Intended solution: wait at the corridor's south end until both figures crowd its south doorway, drop the
+	# gate with the winch, then walk north through the corridor into the north bay and climb to the balcony.
 	var sculpture := Node3D.new()
 	sculpture.name = "SculptureProps"
 	_add(nav, sculpture)
-	_solid(sculpture, "LetterPedestal", Vector3(0.8, 1.0, 0.8), Vector3(12.0, UPPER + 0.5, -42.0), stone)
-	_solid(sculpture, "Balcony", Vector3(3.0, 0.3, 10.0), Vector3(14.5, UPPER + 2.6, -40.0), wood)
-	_clue(root_node, "TeachersLetter", Vector3(12.0, UPPER + 1.03, -42.0), Vector3(0.3, 0.02, 0.22), Color(0.85, 0.82, 0.72), &"teachers_letter",
+	var plaster_mat := _mat("plaster", Color())
+	var wall_top := 10.5
+	for seg in [[-33.5, -35.7], [-37.3, -42.2], [-43.8, -46.0]]:
+		var a: float = seg[0]
+		var b: float = seg[1]
+		_solid(sculpture, "CorridorWall%d" % int(-a), Vector3(0.3, wall_top - UPPER, a - b), Vector3(7.3, (UPPER + wall_top) / 2.0, (a + b) / 2.0), plaster_mat)
+	for z in [-36.5, -43.0]:
+		_solid(sculpture, "CorridorLintel%d" % int(-z), Vector3(0.3, wall_top - UPPER - 2.4, 1.6), Vector3(7.3, (UPPER + 2.4 + wall_top) / 2.0, z), plaster_mat)
+	_solid(sculpture, "CrossWallWest", Vector3(3.7, wall_top - UPPER, 0.3), Vector3(9.15, (UPPER + wall_top) / 2.0, -39.5), plaster_mat)
+	_solid(sculpture, "CrossWallEast", Vector3(3.0, wall_top - UPPER, 0.3), Vector3(14.5, (UPPER + wall_top) / 2.0, -39.5), plaster_mat)
+	_solid(sculpture, "ArchLintel", Vector3(2.0, wall_top - UPPER - 3.4, 0.3), Vector3(12.0, (UPPER + 3.4 + wall_top) / 2.0, -39.5), plaster_mat)
+	# No-go for the tall figures: carve their navmesh at the corridor doorways.
+	var carve_parent := sculpture.get_node("CorridorWall37") as Node3D
+	for z in [-36.5, -43.0]:
+		var ob := NavigationObstacle3D.new()
+		ob.name = "NoTallFigures%d" % int(-z)
+		ob.position = Vector3(7.3, UPPER, z) - carve_parent.position
+		ob.vertices = PackedVector3Array([Vector3(-0.9, 0, -1.0), Vector3(0.9, 0, -1.0), Vector3(0.9, 0, 1.0), Vector3(-0.9, 0, 1.0)])
+		ob.height = 3.0
+		ob.affect_navigation_mesh = true
+		ob.carve_navigation_mesh = true
+		ob.avoidance_enabled = false
+		_add(carve_parent, ob)
+	_solid(sculpture, "Balcony", Vector3(8.0, 0.3, 1.4), Vector3(12.0, UPPER + 2.45, -45.3), wood)
+	_solid(sculpture, "BalconyRailing", Vector3(5.8, 1.0, 0.08), Vector3(10.9, UPPER + 3.1, -44.62), wood)
+	_ramp(sculpture, "BalconyStairs", Vector3(14.9, UPPER, -40.9), Vector3(14.9, UPPER + 2.6, -44.6), 1.8)
+	_solid(sculpture, "Lectern", Vector3(0.6, 1.0, 0.5), Vector3(8.8, UPPER + 3.1, -45.4), wood)
+	for i in 4:
+		_solid(sculpture, "Plinth%d" % i, Vector3(0.9, 1.2, 0.9), Vector3(9.5 + (i % 2) * 4.0, UPPER + 0.6, -35.5 - (i / 2) * 7.5), stone)
+	_clue(root_node, "TeachersLetter", Vector3(8.8, UPPER + 3.62, -45.4), Vector3(0.3, 0.02, 0.22), Color(0.85, 0.82, 0.72), &"teachers_letter",
 		"Read the letter", "Ms. Reyes's letter",
 		"An unsent letter to the school board, asking why one student's name was left off the memorial. (Full text in Phase 5.4.)",
 		"She tried to tell them.",
-		"Ms. Reyes's letter, from the sculpture hall. She knew Ann's face had been forgotten. (Ann's face)")
+		"Ms. Reyes's letter, from the sculpture hall balcony. She knew Ann's face had been forgotten. (Ann's face)")
+	var arch: StaticBody3D = _solid(root_node, "ArchDoor", Vector3(2.0, 3.4, 0.15), Vector3(12.0, UPPER + 1.7, -39.5),
+		_mat("dark_wood", Color()), WORLD | INTERACTABLE, load("res://scripts/interaction/door.gd"), false)
+	arch.set("is_open", true)
+	arch.set("slide", Vector3(0, 3.5, 0)) # A heavy gate that drops from the arch.
+	arch.set("move_seconds", 0.8)
+	arch.set("player_can_use", false)
+	# Its winch is in the side corridor, by the south doorway: lure both figures to that doorway, then drop it.
+	var winch: StaticBody3D = _solid(root_node, "GateWinch", Vector3(0.2, 0.5, 0.4), Vector3(4.65, UPPER + 1.2, -37.2), _mat("metal", Color()),
+		INTERACTABLE, load("res://scripts/interaction/door_switch.gd"), false)
+	(winch.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.5, 0.7, 0.6)
+	winch.set("door_path", NodePath("../ArchDoor"))
 
-	# --- Basement: dark storeroom shell for Phase 4.5.
+	# --- Basement storeroom (Phase 4.5): no light, and Mai's flashlight dies at the door, so only the camera
+	# flash shows anything (and locks the two practice models). Three fuses lie in the dark; they show up only
+	# in photos, then glint. Put all three in the fuse box by the door and the lights come on, all the way to
+	# the stairs. The burned sign-in sheet is on the desk at the back.
 	var basement := Node3D.new()
 	basement.name = "BasementProps"
 	_add(nav, basement)
-	for i in 3:
-		_solid(basement, "Crates%d" % i, Vector3(1.2, 1.2, 1.2), Vector3(-7.0 + i * 3.5, LOWER + 0.6, -42.0), wood)
+	for c in [Vector3(-8.0, 0, -38.0), Vector3(-5.0, 0, -38.0), Vector3(-2.0, 0, -38.0),
+			Vector3(-6.5, 0, -42.0), Vector3(-3.5, 0, -42.0), Vector3(0.5, 0, -42.0)]:
+		_solid(basement, "Crate%d%d" % [int(-c.x * 10), int(-c.z)], Vector3(1.2, 1.2, 1.2), Vector3(c.x, LOWER + 0.6, c.z), wood)
+	_solid(basement, "Desk", Vector3(1.6, 0.8, 0.8), Vector3(-5.0, LOWER + 0.4, -45.4), dark_wood)
+	var fuse_box := _solid(root_node, "FuseBox", Vector3(0.3, 0.6, 0.5), Vector3(4.25, LOWER + 1.4, -37.0), _mat("metal", Color(0.3, 0.32, 0.3)),
+		WORLD | INTERACTABLE, load("res://scripts/interaction/fuse_box.gd"), false)
+	(fuse_box.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.5, 0.8, 0.7)
+	var fuses := Node3D.new()
+	fuses.name = "Fuses"
+	_add(root_node, fuses)
+	for f in [["FuseA", &"fuse_a", Vector3(-9.3, LOWER + 0.05, -45.2)], ["FuseB", &"fuse_b", Vector3(-9.3, LOWER + 0.05, -34.3)],
+			["FuseC", &"fuse_c", Vector3(1.2, LOWER + 0.05, -45.2)]]:
+		var fuse := _solid(fuses, f[0], Vector3(0.14, 0.06, 0.06), f[2], _mat("fuse", Color(0.8, 0.7, 0.3), Color(1.0, 0.8, 0.3)),
+			INTERACTABLE, load("res://scripts/interaction/fuse_pickup.gd"), false)
+		(fuse.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.4, 0.3, 0.4)
+		fuse.set("fuse_flag", f[1])
+	_clue(root_node, "SignInSheet", Vector3(-5.0, LOWER + 0.82, -45.4), Vector3(0.3, 0.02, 0.36), Color(0.35, 0.3, 0.24), &"sign_in_sheet",
+		"Take the sign-in sheet", "Burned sign-in sheet",
+		"The studio sign-in sheet from the night of the fire, scorched at the edges. Seven names. In the margin, alone, a small pencilled \"A\".",
+		"She was there. She was there the whole time.",
+		"The burned sign-in sheet, from the basement. Every name but Ann's, and an \"A\" in the margin. (Ann's signature)")
 
 	# --- Doors and gates in unlock order.
 	var classroom_door := _door("ClassroomDoor", Vector3(1.6, 2.4, 0.12), Vector3(-1.7, 1.2, -11), PI / 2.0, true,
@@ -331,7 +396,12 @@ func _build() -> void:
 	_lamp(lamps, "StudioLamp", Vector3(7.5, 3.9, -12.0), 2.5, 2.0)
 	_lamp(lamps, "PlasterLamp", Vector3(-6.5, 3.9, -21.0), 2.0, 1.6)
 	_lamp_at(lamps, "SculptureLampSouth", Vector3(10.0, UPPER + 5.5, -37.0), UPPER, 2.5, 2.2)
-	_lamp_at(lamps, "SculptureLampNorth", Vector3(10.0, UPPER + 5.5, -43.0), UPPER, 2.5, 2.2)
+	_lamp_at(lamps, "SculptureLampNorth", Vector3(9.0, UPPER + 5.5, -43.5), UPPER, 2.5, 2.2)
+	# Basement lamps: off until the fuse box has all three fuses.
+	for l in [["BasementLampEast", Vector3(0.5, LOWER + 2.8, -36.5), 2.5], ["BasementLampWest", Vector3(-6.0, LOWER + 2.8, -40.0), 2.8],
+			["BasementLampDesk", Vector3(-5.0, LOWER + 2.8, -44.6), 1.6]]:
+		_lamp_at(lamps, l[0], l[1], LOWER, l[2], 1.8)
+		lamps.get_node(String(l[0]) + "/LightZone").set("enabled", false)
 	var thresholds := Node3D.new()
 	thresholds.name = "SafeThresholds"
 	_add(root_node, thresholds)
@@ -342,9 +412,15 @@ func _build() -> void:
 	_threshold_at(thresholds, "StairwellDoorway", Vector3(1.7, 0, -21.5), PI / 2.0, "../../Lamps/StairwellDoorLamp/Light")
 	_threshold_at(thresholds, "SculptureDoorway", Vector3(6.05, UPPER, -33.25), 0.0, "../../Lamps/SculptureLandingLamp/Light")
 	_threshold_at(thresholds, "BasementDoorway", Vector3(3.15, LOWER, -33.25), 0.0, "../../Lamps/BasementLandingLamp/Light")
+	# Plain doorways (no lamp): only stop statues taller than 2.4 m.
+	var plain := Node3D.new()
+	plain.name = "Doorways"
+	_add(root_node, plain)
+	for d in [["CorridorSouth", -36.5], ["CorridorNorth", -43.0]]:
+		_threshold_at(plain, d[0], Vector3(7.3, UPPER, d[1]), PI / 2.0, "")
+		plain.get_node(String(d[0])).set("safe", false)
 
 	# --- Statues: the tutorial bust in the hall and the classroom's two practice models.
-	# The sculpture hall (4.4) and basement (4.5) get theirs later.
 	var statue_scene: PackedScene = load("res://scenes/statue.tscn")
 	var statues := Node3D.new()
 	statues.name = "Statues"
@@ -359,7 +435,13 @@ func _build() -> void:
 			["DoorwayStatue", Vector3(3.2, 0, -10.4), PI / 2.0, &"studio", 0, false],
 			# Plaster room (4.3): the mirror-bound statue behind the partition, a practice model by the top shelf.
 			["PlasterMirrorBound", Vector3(-3.5, 0, -28.0), -PI / 2.0, &"plaster_room", 3, false],
-			["PlasterModel", Vector3(-9.5, 0, -28.3), 0.0, &"plaster_room", 0, false]]:
+			["PlasterModel", Vector3(-9.5, 0, -28.3), 0.0, &"plaster_room", 0, false],
+			# Sculpture hall (4.4): two tall figures in the south bay.
+			["TallSouth", Vector3(15.0, UPPER, -37.0), PI / 2.0, &"sculpture_hall", 2, false],
+			["TallNorth", Vector3(11.0, UPPER, -37.0), PI / 2.0, &"sculpture_hall", 2, false],
+			# Basement (4.5): two practice models in the dark.
+			["BasementWest", Vector3(-8.5, LOWER, -40.0), PI / 2.0, &"basement", 0, false],
+			["BasementEast", Vector3(-1.0, LOWER, -44.6), 0.0, &"basement", 0, false]]:
 		var s: Node3D = statue_scene.instantiate()
 		s.name = data[0]
 		s.position = data[1]
@@ -378,6 +460,9 @@ func _build() -> void:
 	_area(triggers, "StudioExit", "res://scripts/levels/trigger_area.gd", Vector3(0.4, 1, -12), Vector3(1.4, 2.0, 2.4))
 	_area(triggers, "PlasterEntry", "res://scripts/levels/trigger_area.gd", Vector3(-3.0, 1, -23.5), Vector3(1.2, 2.0, 3.0))
 	_area(triggers, "ClimbStart", "res://scripts/levels/trigger_area.gd", Vector3(-10.75, 1, -20.3), Vector3(1.4, 2.0, 1.2))
+	_area(triggers, "SculptureEntry", "res://scripts/levels/trigger_area.gd", Vector3(5.9, UPPER + 1, -34.6), Vector3(2.4, 2.0, 1.0))
+	_area(triggers, "BasementEntry", "res://scripts/levels/trigger_area.gd", Vector3(3.15, LOWER + 1, -34.4), Vector3(2.2, 2.0, 0.8))
+	_area(triggers, "BasementExit", "res://scripts/levels/trigger_area.gd", Vector3(3.15, LOWER + 1, -31.4), Vector3(2.4, 2.0, 0.6))
 	var checkpoints := Node3D.new()
 	checkpoints.name = "Checkpoints"
 	_add(root_node, checkpoints)
