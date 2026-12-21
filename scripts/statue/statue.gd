@@ -23,11 +23,16 @@ enum State { DORMANT, HUNTING, LOCKED, STUNNED }
 ## Statues with the same room id share the hunter cap.
 @export var room_id: StringName = &""
 @export var start_awake := false
+## Bust mode (tutorial bust): only turns to face Mai while unseen; never moves or touches.
+@export var stationary := false
 ## true = seen only counts when lit (design rule). false = seen even in the dark.
 @export var require_light := true
 ## Layers that block the player's view: world (3) and light_blocker (5). Never the statue layer.
 @export_flags_3d_physics var sight_mask := 4 | 16
 @export var show_debug_label := true
+
+## Per-room hunter caps set by level scripts (room_id -> cap). The tuning's max_hunters is the upper limit.
+static var room_caps: Dictionary = {}
 
 var state: State = State.DORMANT
 var is_seen := false ## Seen this frame (in view, unblocked and lit).
@@ -84,7 +89,8 @@ func _physics_process(delta: float) -> void:
 				if _step_timer <= 0.0:
 					_step_timer = _t.stalk_step_interval
 					_take_step()
-				_check_touch()
+				if not stationary:
+					_check_touch()
 		State.LOCKED:
 			if glanced:
 				_lock() # Looking again refreshes the lock.
@@ -109,10 +115,19 @@ func wake() -> void:
 	if state != State.DORMANT:
 		return
 	wake_pending = true
-	if _awake_in_room() < _t.max_hunters:
+	if _awake_in_room() < get_hunter_cap():
 		wake_pending = false
 		_step_timer = _t.stalk_step_interval
 		_set_state(State.HUNTING)
+
+
+## How many statues with this room_id may hunt at once.
+func get_hunter_cap() -> int:
+	return mini(room_caps.get(room_id, _t.max_hunters), _t.max_hunters)
+
+
+static func set_room_cap(room: StringName, cap: int) -> void:
+	room_caps[room] = cap
 
 
 func is_awake() -> bool:
@@ -182,6 +197,9 @@ func _take_step() -> void:
 	var player := _get_player()
 	if player == null or player.is_dead:
 		return
+	if stationary:
+		_turn_step(player)
+		return
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
@@ -232,6 +250,17 @@ func _take_step() -> void:
 	var scrape := get_node_or_null(^"Scrape") as AudioStreamPlayer3D
 	if scrape and scrape.stream:
 		scrape.play()
+
+
+## Bust mode: turn up to 60 degrees toward Mai per step.
+func _turn_step(player: Player) -> void:
+	var face := player.global_position - global_position
+	var target_yaw := atan2(-face.x, -face.z)
+	var diff := wrapf(target_yaw - rotation.y, -PI, PI)
+	if absf(diff) < 0.05:
+		return
+	rotation.y += clampf(diff, -PI / 3.0, PI / 3.0)
+	stepped.emit()
 
 
 func _check_touch() -> void:

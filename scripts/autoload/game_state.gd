@@ -8,6 +8,10 @@ signal checkpoint_changed(checkpoint_id: StringName)
 signal touched(touch_count: int, touches_before_restart: int)
 signal player_died(deaths: int)
 signal difficulty_changed(difficulty: Difficulty)
+## Shown by the HUD at the bottom of the screen (Mai's thoughts, story beats).
+signal message(text: String, seconds: float)
+## Shown by the HUD as a close-up inspect view; the game pauses until it is closed.
+signal inspect_requested(title: String, body: String, thought: String)
 
 enum Difficulty { EASY, NORMAL, HARD }
 
@@ -25,6 +29,12 @@ var tuning: StatueTuning
 var clues_found: Array[StringName] = []
 var shots_left := 3
 var current_checkpoint: StringName = &""
+var checkpoint_spawn := Transform3D.IDENTITY
+var has_checkpoint_spawn := false
+## Story progress that survives restarts (for example "story_started"). Cleared by new_game().
+var flags: Dictionary = {}
+## clue id -> journal text, in the order found (the journal UI comes in Phase 3.6).
+var journal: Dictionary = {}
 var deaths := 0
 var touch_count := 0
 var _last_touch_msec := -1
@@ -40,10 +50,12 @@ func set_difficulty(value: Difficulty) -> void:
 	difficulty_changed.emit(value)
 
 
-func add_clue(clue_id: StringName) -> void:
+func add_clue(clue_id: StringName, journal_text: String = "") -> void:
 	if clue_id in clues_found:
 		return
 	clues_found.append(clue_id)
+	if journal_text != "":
+		journal[clue_id] = journal_text
 	clue_found.emit(clue_id)
 
 
@@ -72,8 +84,13 @@ func refill_shots() -> void:
 	shots_changed.emit(shots_left)
 
 
-func set_checkpoint(checkpoint_id: StringName) -> void:
+func set_checkpoint(checkpoint_id: StringName, spawn: Variant = null) -> void:
+	if checkpoint_id == current_checkpoint:
+		return
 	current_checkpoint = checkpoint_id
+	has_checkpoint_spawn = spawn is Transform3D
+	if has_checkpoint_spawn:
+		checkpoint_spawn = spawn
 	refill_shots()
 	checkpoint_changed.emit(checkpoint_id)
 
@@ -107,7 +124,10 @@ func _expire_touches() -> void:
 ## Clears all progress for a new game.
 func new_game() -> void:
 	clues_found.clear()
+	journal.clear()
+	flags.clear()
 	current_checkpoint = &""
+	has_checkpoint_spawn = false
 	deaths = 0
 	clear_touches()
 	refill_shots()
@@ -122,3 +142,26 @@ func respawn() -> void:
 	player_died.emit(deaths)
 	get_tree().reload_current_scene.call_deferred()
 
+
+
+## Restarts the room from its checkpoint without counting a death (pause menu).
+func restart_room() -> void:
+	clear_touches()
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+
+
+func set_flag(flag: StringName, value: Variant = true) -> void:
+	flags[flag] = value
+
+
+func has_flag(flag: StringName) -> bool:
+	return flags.get(flag, false) == true
+
+
+func say(text: String, seconds: float = 3.5) -> void:
+	message.emit(text, seconds)
+
+
+func inspect(title: String, body: String, thought: String = "") -> void:
+	inspect_requested.emit(title, body, thought)

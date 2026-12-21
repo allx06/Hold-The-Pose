@@ -97,8 +97,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		var limit := deg_to_rad(max_look_angle)
 		_head.rotation.x = clampf(_head.rotation.x - event.relative.y * mouse_sensitivity, -limit, limit)
-	elif event.is_action_pressed("pause"):
-		# Temporary until the pause menu (Phase 2.4): Esc frees the mouse, a click captures it again.
+	elif event.is_action_pressed("pause") and get_tree().get_first_node_in_group(&"hud") == null:
+		# Test levels without the HUD: Esc frees the mouse, a click captures it again.
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

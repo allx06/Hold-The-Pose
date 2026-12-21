@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Hold The Pose"
-run/main_scene="res://levels/test_statue.tscn"
+run/main_scene="res://ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
