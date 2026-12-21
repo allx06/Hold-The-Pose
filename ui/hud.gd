@@ -163,13 +163,9 @@ func _build() -> void:
 	add_child(root)
 
 	var crosshair := _label(root, "Crosshair", "·", 28, HORIZONTAL_ALIGNMENT_CENTER)
-	crosshair.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair.position = Vector2(-20, -22)
-	crosshair.size = Vector2(40, 40)
+	_center(crosshair, Rect2(-20, -22, 40, 40))
 	_prompt = _label(root, "Prompt", "", 18, HORIZONTAL_ALIGNMENT_CENTER)
-	_prompt.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt.position = Vector2(-250, 26)
-	_prompt.size = Vector2(500, 30)
+	_center(_prompt, Rect2(-300, 26, 600, 32))
 	_message = _label(root, "Message", "", 22, HORIZONTAL_ALIGNMENT_CENTER)
 	_message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_message.offset_left = -500
@@ -184,8 +180,7 @@ func _build() -> void:
 
 	_inspect = PanelContainer.new()
 	_inspect.name = "Inspect"
-	_inspect.set_anchors_preset(Control.PRESET_CENTER)
-	_inspect.position = Vector2(-320, -170)
+	_center(_inspect, Rect2(-320, -170, 640, 340))
 	_inspect.custom_minimum_size = Vector2(640, 340)
 	_inspect.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.07, 0.06, 0.94)))
 	_inspect.visible = false
@@ -203,6 +198,15 @@ func _build() -> void:
 		["Main menu", _main_menu], ["Quit", get_tree().quit]])
 	_end = _menu(root, "EndPanel", "", [["Main menu", _main_menu], ["Quit", get_tree().quit]])
 	_end_text = _end.find_child("Heading", true, false)
+
+
+## Places a control by an offset rect around the screen centre, so it stays centred at any window size.
+func _center(c: Control, r: Rect2) -> void:
+	c.set_anchors_preset(Control.PRESET_CENTER)
+	c.offset_left = r.position.x
+	c.offset_top = r.position.y
+	c.offset_right = r.position.x + r.size.x
+	c.offset_bottom = r.position.y + r.size.y
 
 
 func _menu(parent: Control, name: String, heading: String, buttons: Array) -> Control:

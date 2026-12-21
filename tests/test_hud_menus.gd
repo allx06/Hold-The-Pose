@@ -55,6 +55,10 @@ func _run() -> void:
 	_check(hud.find_child("Crosshair", true, false).visible, "crosshair shown")
 	player.interact_target_changed.emit(level.get_node("Portrait"), "Draw on the portrait")
 	_check(hud.find_child("Prompt", true, false).text == "[E]  Draw on the portrait", "interact prompt shown")
+	var view := root.get_visible_rect()
+	for n in ["Crosshair", "Prompt"]:
+		var r: Rect2 = (hud.find_child(n, true, false) as Control).get_global_rect()
+		_check(view.encloses(r) and absf(r.get_center().x - view.get_center().x) < 2.0, "%s is on screen and centred" % n)
 
 	# Inspect view: pauses, closes with E, then shows Mai's thought.
 	level.get_node("Portrait").interact(player)
