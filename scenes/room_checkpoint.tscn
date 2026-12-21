@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/levels/room_checkpoint.gd" id="1_6cocj"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3nagq"]
+size = Vector3(2.4, 2, 0.8)
+
+[node name="RoomCheckpoint" type="Area3D" unique_id=124049815]
+script = ExtResource("1_6cocj")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1912674643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("BoxShape3D_3nagq")
+
+[node name="Spawn" type="Marker3D" parent="." unique_id=1174581668]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.6)

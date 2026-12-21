@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/interaction/mirror.gd" id="1_5o7h0"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_652kc"]
+albedo_color = Color(0.3, 0.21, 0.13, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_nha6m"]
+material = SubResource("StandardMaterial3D_652kc")
+size = Vector3(0.1, 0.6, 0.1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_5823m"]
+material = SubResource("StandardMaterial3D_652kc")
+size = Vector3(0.6, 0.05, 0.4)
+
+[sub_resource type="BoxMesh" id="BoxMesh_0dm0a"]
+material = SubResource("StandardMaterial3D_652kc")
+size = Vector3(0.9, 1.4, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7epyn"]
+albedo_color = Color(0.7, 0.8, 0.85, 1)
+metallic = 1.0
+roughness = 0.05
+
+[sub_resource type="BoxMesh" id="BoxMesh_ev2bd"]
+material = SubResource("StandardMaterial3D_7epyn")
+size = Vector3(0.8, 1.3, 0.02)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ne3vj"]
+size = Vector3(0.9, 1.4, 0.1)
+
+[node name="Mirror" type="StaticBody3D" unique_id=773967254]
+collision_layer = 12
+collision_mask = 0
+script = ExtResource("1_5o7h0")
+
+[node name="Post" type="MeshInstance3D" parent="." unique_id=361491907]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+mesh = SubResource("BoxMesh_nha6m")
+
+[node name="Foot" type="MeshInstance3D" parent="." unique_id=1804553978]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+mesh = SubResource("BoxMesh_5823m")
+
+[node name="Frame" type="MeshInstance3D" parent="." unique_id=336879603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.01)
+mesh = SubResource("BoxMesh_0dm0a")
+
+[node name="Glass" type="MeshInstance3D" parent="." unique_id=576974490]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, -0.03)
+mesh = SubResource("BoxMesh_ev2bd")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=921387540]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0)
+shape = SubResource("BoxShape3D_ne3vj")

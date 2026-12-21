@@ -303,13 +303,15 @@ func _build() -> void:
 	_threshold(thresholds, "HallDoorway", Vector3(0, 0, -5.3), "../../Lamps/HallwayLampSouth/Light")
 	_threshold(thresholds, "ClassroomDoorway", Vector3(0, 0, -17.0), "../../Lamps/HallwayLampNorth/Light")
 
+	_solid(hall, "BustPlinth", Vector3(0.6, 1.0, 0.6), Vector3(4.9, 0.5, 0.6), _mat("stone", Color()))
+
 	# --- Statues: the tutorial bust in the hall, and two practice models in the classroom.
 	var statue_scene: PackedScene = load("res://scenes/statue.tscn")
 	var statues := Node3D.new()
 	statues.name = "Statues"
 	_add(root_node, statues)
 	for data in [
-			["TutorialBust", Vector3(4.9, 0, 0.6), PI / 2.0, &"entrance_hall", true],
+			["TutorialBust", Vector3(4.9, 1.0, 0.6), PI / 2.0, &"entrance_hall", true], # on its plinth
 			["StatueWest", Vector3(0, 0, -22.7), PI, &"classroom", false], # on the plate
 			["StatueEast", Vector3(4.5, 0, -21.4), -2.4, &"classroom", false]]:
 		var s: Node3D = statue_scene.instantiate()
@@ -317,7 +319,7 @@ func _build() -> void:
 		s.position = data[1]
 		s.rotation.y = data[2]
 		s.set("room_id", data[3])
-		s.set("stationary", data[4])
+		s.set("kind", 1 if data[4] else 0) # Statue.Kind.BUST or PRACTICE
 		s.set("start_awake", data[4])
 		_add(statues, s)
 
@@ -336,6 +338,20 @@ func _build() -> void:
 	var class_cp := _area(checkpoints, "Classroom", "res://scripts/levels/room_checkpoint.gd", Vector3(0, 1, -16.2), Vector3(2.4, 2.0, 0.8))
 	class_cp.set("checkpoint_id", &"classroom")
 	_marker(class_cp, "Spawn", Vector3(0, -1, 0.4), 0.0)
+
+	# --- Map rooms for the journal (drawn once visited; circled while their clue is missing).
+	var map := Node3D.new()
+	map.name = "MapRooms"
+	_add(root_node, map)
+	for r in [["EntranceHall", &"entrance_hall", "Entrance hall", &"", Vector3(-6, 0, -5), Vector3(6, 3, 5)],
+			["Hallway", &"hallway", "Hallway", &"", Vector3(-1.25, 0, -16.7), Vector3(1.25, 3, -5.6)],
+			["Classroom", &"classroom", "Classroom 2-B", &"sketchbook", Vector3(-5, 0, -25), Vector3(5, 3, -17.3)]]:
+		var mn: Vector3 = r[4]
+		var mx: Vector3 = r[5]
+		var room := _area(map, r[0], "res://scripts/levels/map_room.gd", (mn + mx) / 2.0, mx - mn)
+		room.set("room_id", r[1])
+		room.set("display_name", r[2])
+		room.set("clue_id", r[3])
 
 	# --- Player and HUD
 	var player: Node3D = load("res://scenes/player.tscn").instantiate()

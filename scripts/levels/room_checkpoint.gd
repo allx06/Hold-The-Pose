@@ -24,3 +24,4 @@ func _on_body_entered(body: Node) -> void:
 		var game_state := get_node_or_null(^"/root/GameState")
 		if game_state:
 			game_state.set_checkpoint(checkpoint_id, get_spawn())
+			game_state.refill_shots() # Hallway lamps refill the camera.

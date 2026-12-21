@@ -8,6 +8,7 @@ signal checkpoint_changed(checkpoint_id: StringName)
 signal touched(touch_count: int, touches_before_restart: int)
 signal player_died(deaths: int)
 signal difficulty_changed(difficulty: Difficulty)
+signal room_visited(room_id: StringName)
 ## Shown by the HUD at the bottom of the screen (Mai's thoughts, story beats).
 signal message(text: String, seconds: float)
 ## Shown by the HUD as a close-up inspect view; the game pauses until it is closed.
@@ -35,18 +36,33 @@ var has_checkpoint_spawn := false
 var flags: Dictionary = {}
 ## clue id -> journal text, in the order found (the journal UI comes in Phase 3.6).
 var journal: Dictionary = {}
+## Rooms Mai has walked into, for the journal map.
+var visited_rooms: Array[StringName] = []
 var deaths := 0
 var touch_count := 0
 var _last_touch_msec := -1
 
 
+const SETTINGS_PATH := "user://settings.cfg"
+
+
 func _ready() -> void:
-	set_difficulty(difficulty)
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		difficulty = clampi(int(cfg.get_value("game", "difficulty", difficulty)), 0, 2) as Difficulty
+	set_difficulty(difficulty, false)
 
 
-func set_difficulty(value: Difficulty) -> void:
+## Changes the statue tuning. The choice is remembered between sessions (user://settings.cfg).
+## Statues read the tuning when a level loads, so choose before starting or restart the room.
+func set_difficulty(value: Difficulty, save := true) -> void:
 	difficulty = value
 	tuning = load(TUNING_PATHS[value])
+	if save:
+		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS_PATH)
+		cfg.set_value("game", "difficulty", int(value))
+		cfg.save(SETTINGS_PATH)
 	difficulty_changed.emit(value)
 
 
@@ -126,6 +142,7 @@ func new_game() -> void:
 	clues_found.clear()
 	journal.clear()
 	flags.clear()
+	visited_rooms.clear()
 	current_checkpoint = &""
 	has_checkpoint_spawn = false
 	deaths = 0
@@ -165,3 +182,14 @@ func say(text: String, seconds: float = 3.5) -> void:
 
 func inspect(title: String, body: String, thought: String = "") -> void:
 	inspect_requested.emit(title, body, thought)
+
+
+func visit_room(room_id: StringName) -> void:
+	if room_id == &"" or room_id in visited_rooms:
+		return
+	visited_rooms.append(room_id)
+	room_visited.emit(room_id)
+
+
+func has_visited(room_id: StringName) -> bool:
+	return room_id in visited_rooms

@@ -17,14 +17,19 @@ signal lock_warning ## The lock is about to run out (dust and creak).
 signal touched_player(player: Player)
 
 enum State { DORMANT, HUNTING, LOCKED, STUNNED }
+## Statue types from the design doc. PRACTICE: the standard hunter. BUST: only turns to face Mai.
+## TALL: 2.6 m, faster, shorter lock, cannot fit through normal doorways. MIRROR_BOUND: ignores direct
+## looks; frozen only while a mirror sees it (a mirror aimed at it, or Mai looking at it through a mirror).
+enum Kind { PRACTICE, BUST, TALL, MIRROR_BOUND }
+
+const KIND_HEIGHT := { Kind.PRACTICE: 1.7, Kind.BUST: 1.0, Kind.TALL: 2.6, Kind.MIRROR_BOUND: 1.7 }
 
 ## Leave empty to use the difficulty chosen in GameState.
 @export var tuning: StatueTuning
 ## Statues with the same room id share the hunter cap.
 @export var room_id: StringName = &""
 @export var start_awake := false
-## Bust mode (tutorial bust): only turns to face Mai while unseen; never moves or touches.
-@export var stationary := false
+@export var kind: Kind = Kind.PRACTICE
 ## true = seen only counts when lit (design rule). false = seen even in the dark.
 @export var require_light := true
 ## Layers that block the player's view: world (3) and light_blocker (5). Never the statue layer.
@@ -40,6 +45,14 @@ var is_visible_to_player := false ## In view and unblocked, lit or not.
 var is_lit := false
 var current_pose := 0
 var wake_pending := false
+## Height in metres (decides which doorways it fits through).
+var height := 1.7
+## True for the bust: only turns, never moves or touches. Setting it picks the BUST or PRACTICE kind.
+var stationary: bool:
+	get:
+		return kind == Kind.BUST
+	set(value):
+		kind = Kind.BUST if value else Kind.PRACTICE
 
 var _t: StatueTuning
 var _player: Player
@@ -50,6 +63,7 @@ var _lock_left := 0.0
 var _stun_left := 0.0
 var _step_timer := 0.0
 var _warned := false
+var _lock_total := 0.0
 
 @onready var _agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _label: Label3D = $DebugLabel
@@ -65,7 +79,9 @@ func _ready() -> void:
 	for child in $Mesh/Poses.get_children():
 		if child is Node3D:
 			_poses.append(child)
+	_apply_kind()
 	_show_pose(0)
+	_fill_sounds()
 	_dust.emitting = false
 	_label.visible = show_debug_label and OS.is_debug_build()
 	if start_awake:
@@ -75,7 +91,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	update_visibility()
 	_seen_time = _seen_time + delta if is_seen else 0.0
-	var glanced := _seen_time >= _t.glance_needed
+	var needed := 0.0 if kind == Kind.MIRROR_BOUND else _t.glance_needed
+	var glanced := is_seen and _seen_time >= needed
 
 	match state:
 		State.DORMANT:
@@ -95,10 +112,13 @@ func _physics_process(delta: float) -> void:
 			if glanced:
 				_lock() # Looking again refreshes the lock.
 			_lock_left -= delta
-			if _lock_left <= _t.lock_warning and not _warned:
+			if _lock_left <= _t.lock_warning and not _warned and _lock_total > _t.lock_warning * 1.5:
 				_warned = true
 				_dust.emitting = true
 				lock_warning.emit()
+				var creak := get_node_or_null(^"Creak") as AudioStreamPlayer3D
+				if creak and creak.stream:
+					creak.play()
 			if _lock_left <= 0.0:
 				_set_state(State.HUNTING)
 				_next_pose()
@@ -173,9 +193,42 @@ func update_visibility() -> void:
 			visible_any = true
 			if point_lit or not require_light:
 				seen = true
+	if kind == Kind.MIRROR_BOUND:
+		seen = _seen_in_mirror(player)
 	is_seen = seen
 	is_visible_to_player = visible_any
 	is_lit = lit_any
+
+
+func _seen_in_mirror(player: Player) -> bool:
+	var exclude: Array[RID] = [get_rid()]
+	if player:
+		exclude.append(player.get_rid())
+	for mirror in get_tree().get_nodes_in_group(&"mirror"):
+		for point in get_sight_points():
+			if mirror.pins(point, exclude):
+				return true
+			if player and mirror.player_sees_reflection(player.get_camera(), point, exclude):
+				return true
+	return false
+
+
+## Sets height, size and speed rules for the chosen kind. The tall figure is the same mesh scaled up.
+func _apply_kind() -> void:
+	height = KIND_HEIGHT[kind]
+	var s := height / 1.7
+	if not is_equal_approx(s, 1.0):
+		for node_name in ["Mesh", "SightPoints"]:
+			var n := get_node(node_name) as Node3D
+			n.scale = Vector3.ONE * s
+		var col := get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+		if col and col.shape is CapsuleShape3D:
+			var cap: CapsuleShape3D = col.shape.duplicate()
+			cap.height *= s
+			col.shape = cap
+			col.position.y *= s
+		(get_node(^"DebugLabel") as Node3D).position.y *= s
+		(get_node(^"NavigationAgent3D") as NavigationAgent3D).height = height
 
 
 func is_in_light_zone() -> bool:
@@ -186,7 +239,39 @@ func is_in_light_zone() -> bool:
 
 
 func _lock() -> void:
-	_lock_left = _t.glance_lock
+	_lock_for(get_glance_lock())
+
+
+## Camera flash: locks an awake statue for `seconds` (6 s on every difficulty), lit or not.
+func flash_lock(seconds: float) -> void:
+	if state == State.HUNTING or state == State.LOCKED:
+		_lock_for(seconds)
+
+
+## Lock length after a glance for this kind of statue.
+func get_glance_lock() -> float:
+	match kind:
+		Kind.TALL:
+			return _t.glance_lock * _t.tall_lock_scale
+		Kind.MIRROR_BOUND:
+			return _t.mirror_hold
+	return _t.glance_lock
+
+
+## World positions of the head, chest and feet sample points.
+func get_sight_points() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for p in _sight_points:
+		out.append(p.global_position)
+	return out
+
+
+## Locks for at least `seconds` (a longer lock that is already running is kept).
+func _lock_for(seconds: float) -> void:
+	var left := _lock_left if state == State.LOCKED else 0.0
+	if seconds >= left:
+		_lock_left = seconds
+		_lock_total = seconds
 	_warned = false
 	_dust.emitting = false
 	if state != State.LOCKED:
@@ -203,7 +288,8 @@ func _take_step() -> void:
 	var to_player := player.global_position - global_position
 	to_player.y = 0.0
 	var distance := to_player.length()
-	var speed := _t.catch_up_speed if distance > _t.catch_up_distance else _t.unseen_speed
+	var bonus := _t.tall_speed_bonus if kind == Kind.TALL else 0.0
+	var speed := (_t.catch_up_speed if distance > _t.catch_up_distance else _t.unseen_speed) + bonus
 	var step_length := speed * _t.stalk_step_interval
 
 	_agent.target_position = player.global_position
@@ -235,7 +321,7 @@ func _take_step() -> void:
 
 	# Never cross a lit doorway.
 	for threshold in get_tree().get_nodes_in_group("safe_threshold"):
-		if threshold is SafeThreshold and threshold.blocks_move(global_position, dest):
+		if threshold is SafeThreshold and threshold.blocks_move(global_position, dest, height):
 			return
 
 	var motion := dest - global_position
@@ -345,3 +431,13 @@ func _update_label() -> void:
 		text += "\nSEEN"
 	_label.text = text
 	_label.modulate = [Color(0.6, 0.6, 0.6), Color(1, 0.35, 0.3), Color(0.45, 0.7, 1), Color(1, 0.85, 0.3)][state]
+
+
+## Gives the Scrape and Creak players a placeholder sound if none is assigned (real sounds in Phase 6.4).
+func _fill_sounds() -> void:
+	for pair in [[^"Scrape", &"scrape"], [^"Creak", &"creak"]]:
+		var p := get_node_or_null(pair[0]) as AudioStreamPlayer3D
+		if p and p.stream == null:
+			p.stream = PlaceholderSfx.get_sound(pair[1])
+		if p and kind == Kind.TALL:
+			p.pitch_scale = 0.8

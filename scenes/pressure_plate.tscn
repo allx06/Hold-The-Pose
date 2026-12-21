@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/interaction/pressure_plate.gd" id="1_ct5vs"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_xtofl"]
+size = Vector3(1.2, 0.6, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_r34r6"]
+albedo_color = Color(0.35, 0.33, 0.3, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_gubfq"]
+material = SubResource("StandardMaterial3D_r34r6")
+size = Vector3(1.1, 0.03, 1.1)
+
+[node name="PressurePlate" type="Area3D" unique_id=1876433651]
+script = ExtResource("1_ct5vs")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=410708925]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+shape = SubResource("BoxShape3D_xtofl")
+
+[node name="PlateMesh" type="MeshInstance3D" parent="." unique_id=1864884792]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+mesh = SubResource("BoxMesh_gubfq")

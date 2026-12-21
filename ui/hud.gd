@@ -23,11 +23,18 @@ var _end_text: Label
 var _queue: Array = [] # [text, seconds]
 var _message_left := 0.0
 var _inspect_opened_frame := -1
+var _film: Label
+var _photo: TextureRect
+var _photo_left := 0.0
+var _white: ColorRect
+var _journal: Journal
 
 var is_inspecting: bool:
 	get: return _inspect.visible
 var is_paused_menu: bool:
 	get: return _pause.visible
+var is_journal_open: bool:
+	get: return _journal.visible
 
 
 func _ready() -> void:
@@ -38,10 +45,16 @@ func _ready() -> void:
 	_player = get_node_or_null(player_path) as Player
 	if _player:
 		_player.interact_target_changed.connect(_on_target_changed)
+		var cam := _player.get_photo_camera()
+		if cam:
+			cam.photo_taken.connect(_on_photo_taken)
+			cam.photo_developed.connect(_on_photo_developed)
 	_game_state = get_node_or_null(^"/root/GameState")
 	if _game_state:
 		_game_state.message.connect(show_message)
 		_game_state.inspect_requested.connect(show_inspect)
+		_game_state.shots_changed.connect(_on_shots_changed)
+		_on_shots_changed(_game_state.shots_left)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -54,6 +67,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _end.visible:
+		return
+	if _journal.visible:
+		return # The journal handles its own keys.
+	if event.is_action_pressed("journal") and not _pause.visible:
+		open_journal()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause"):
 		toggle_pause()
@@ -77,6 +96,10 @@ func _process(delta: float) -> void:
 		_message.text = ""
 	if _info.visible:
 		_info.text = _debug_text()
+	if _photo_left > 0.0:
+		_photo_left -= delta
+		_photo.modulate.a = clampf(_photo_left / 0.4, 0.0, 1.0)
+		_photo.visible = _photo_left > 0.0
 
 
 ## Queues a line at the bottom of the screen.
@@ -104,6 +127,12 @@ func close_inspect() -> void:
 		_pending_thought = ""
 
 
+func open_journal() -> void:
+	if _player and _player.is_dead:
+		return
+	_journal.set_open(true)
+
+
 func toggle_pause() -> void:
 	set_paused(not _pause.visible)
 
@@ -119,6 +148,23 @@ func show_end_panel(text: String) -> void:
 	_end.visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_shots_changed(shots: int) -> void:
+	_film.text = "Film  %d" % shots
+	_film.modulate = Color(1, 0.5, 0.45) if shots == 0 else Color.WHITE
+
+
+func _on_photo_taken(_locked: Array) -> void:
+	_white.color.a = 0.85
+	create_tween().tween_property(_white, "color:a", 0.0, 0.35)
+
+
+func _on_photo_developed(photo: Texture2D) -> void:
+	if photo:
+		_photo.texture = photo
+		_photo.visible = true
+		_photo_left = 2.5
 
 
 func _on_target_changed(_target: Node, prompt: String) -> void:
@@ -178,6 +224,31 @@ func _build() -> void:
 	_info.size = Vector2(900, 200)
 	_info.visible = false
 
+	_film = _label(root, "Film", "", 18, HORIZONTAL_ALIGNMENT_RIGHT)
+	_film.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_film.offset_left = -220
+	_film.offset_top = -48
+	_film.offset_right = -20
+	_film.offset_bottom = -16
+	_photo = TextureRect.new()
+	_photo.name = "Photo"
+	_photo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_photo.offset_left = 20
+	_photo.offset_top = -270
+	_photo.offset_right = 340
+	_photo.offset_bottom = -30
+	_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo.visible = false
+	root.add_child(_photo)
+	_white = ColorRect.new()
+	_white.name = "Flash"
+	_white.color = Color(1, 1, 1, 0)
+	_white.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_white)
+
 	_inspect = PanelContainer.new()
 	_inspect.name = "Inspect"
 	_center(_inspect, Rect2(-320, -170, 640, 340))
@@ -198,6 +269,8 @@ func _build() -> void:
 		["Main menu", _main_menu], ["Quit", get_tree().quit]])
 	_end = _menu(root, "EndPanel", "", [["Main menu", _main_menu], ["Quit", get_tree().quit]])
 	_end_text = _end.find_child("Heading", true, false)
+	_journal = Journal.new()
+	root.add_child(_journal)
 
 
 ## Places a control by an offset rect around the screen centre, so it stays centred at any window size.

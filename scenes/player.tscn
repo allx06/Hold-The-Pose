@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/player/flashlight.gd" id="2_flashlight"]
+[ext_resource type="Script" path="res://scripts/player/photo_camera.gd" id="3_photo"]
+[ext_resource type="Script" path="res://scripts/player/threat_audio.gd" id="4_threat"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.35
@@ -41,6 +43,12 @@ spot_attenuation = 0.6
 spot_angle = 35.0
 spot_angle_attenuation = 0.8
 script = ExtResource("2_flashlight")
+
+[node name="PhotoCamera" type="Node3D" parent="Head/Camera3D"]
+script = ExtResource("3_photo")
+
+[node name="ThreatAudio" type="Node" parent="."]
+script = ExtResource("4_threat")
 
 [node name="CeilingCheck" type="ShapeCast3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)

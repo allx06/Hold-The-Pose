@@ -230,6 +230,10 @@ func get_flashlight() -> Flashlight:
 	return _flashlight
 
 
+func get_photo_camera() -> PhotoCamera:
+	return get_node_or_null(^"Head/Camera3D/PhotoCamera") as PhotoCamera
+
+
 ## Called by a statue that reaches Mai. First touch: knockback, cracked screen, the statue is stunned.
 ## A touch while the screen is still cracked restarts the room.
 func take_touch(by: Node3D) -> void:
@@ -304,6 +308,7 @@ void fragment() {
 
 
 func _hit_flash() -> void:
+	_sfx(&"hit")
 	var shake := create_tween()
 	for i in 6:
 		shake.tween_property(_camera, "position", Vector3(randf_range(-0.04, 0.04), randf_range(-0.04, 0.04), 0), 0.03)
@@ -311,6 +316,7 @@ func _hit_flash() -> void:
 
 
 func _play_death_scare(by: Node3D) -> void:
+	_sfx(&"sting")
 	# Snap the view onto the statue's face.
 	var tween := create_tween().set_parallel(true).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	if by:
@@ -345,3 +351,9 @@ func _play_death_scare(by: Node3D) -> void:
 			game_state.respawn()
 		else:
 			get_tree().reload_current_scene()
+
+
+func _sfx(sound: StringName) -> void:
+	var audio := get_node_or_null(^"/root/AudioManager")
+	if audio:
+		audio.play_sfx(PlaceholderSfx.get_sound(sound))

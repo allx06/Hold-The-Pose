@@ -17,6 +17,13 @@ extends Resource
 @export var lock_warning := 0.75 ## Dust and creak play in the last part of the lock.
 @export_range(0.1, 1.0) var screen_center_fraction := 0.8 ## Part of the screen that counts as "looking at".
 
+@export_group("Camera and statue types")
+@export var flash_lock := 6.0 ## Seconds a camera flash locks every statue in the frame.
+@export var flash_range := 15.0
+@export var tall_speed_bonus := 0.6 ## Tall figure: 3.0 m/s on Normal.
+@export var tall_lock_scale := 0.667 ## Tall figure: 2.0 s lock on Normal.
+@export var mirror_hold := 0.5 ## Mirror-bound: stays frozen this long after a mirror stops seeing it.
+
 @export_group("Waking")
 @export var wake_jog_distance := 8.0 ## Jogging this close wakes a Dormant statue.
 @export var max_hunters := 2 ## Awake statues allowed per room at once.

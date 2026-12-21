@@ -19,6 +19,10 @@ var _rest_position: Vector3
 
 
 func _ready() -> void:
+	if slam_sound == null:
+		slam_sound = PlaceholderSfx.get_sound(&"slam")
+	if rattle_sound == null:
+		rattle_sound = PlaceholderSfx.get_sound(&"rattle")
 	_rest_position = position
 
 
