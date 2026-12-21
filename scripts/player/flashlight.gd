@@ -1,40 +1,28 @@
 class_name Flashlight
 extends SpotLight3D
-## Player flashlight. Toggled with the "flashlight" action.
-## Flickers as the nearest statue gets closer (and when the battery is low).
+## Player flashlight. Toggled with the "flashlight" action. No battery.
+## Flickers when a statue is within the tuning's flicker distance (4 m on Normal), and on demand
+## through `flicker_burst()` for scripted story moments. It never flickers at random otherwise.
 ## `illuminates(point)` is the gameplay test used by statues to decide if they are lit.
 
 signal toggled_on_off(is_on: bool)
-signal battery_changed(charge: float) ## 0.0 to 1.0
 
 @export var start_on := true
-
-@export_group("Battery")
-## Off by default; the plan says to decide in playtesting.
-@export var use_battery := false
-@export var battery_seconds := 120.0 ## Full charge lasts this long while on.
-@export var recharge_seconds := 60.0 ## Empty to full while off. 0 = never recharges.
-@export_range(0.0, 1.0) var min_charge_to_turn_on := 0.1
-@export_range(0.0, 1.0) var low_battery_flicker := 0.15 ## Starts flickering below this charge.
-
-@export_group("Flicker")
-@export var flicker_distance := 8.0 ## Statues closer than this make the light flicker.
 @export var flicker_strength := 0.85 ## How dark the dips get (0 = none, 1 = fully off).
-
-@export_group("Light check")
 ## Layers that block the beam: world (3) and light_blocker (5).
 @export_flags_3d_physics var blocking_mask := 4 | 16
 
 var is_on := false
-var charge := 1.0
 
 var _base_energy := 1.0
-var _flicker_amount := 0.0 # 0..1, how strongly to flicker this frame.
+var _flicker_distance := 4.0
+var _burst_left := 0.0
 var _dip_timer := 0.0
 
 
 func _ready() -> void:
 	_base_energy = light_energy
+	_flicker_distance = StatueTuning.current(self).flicker_distance
 	set_on(start_on)
 
 
@@ -48,8 +36,6 @@ func toggle() -> void:
 
 
 func set_on(value: bool) -> void:
-	if value and use_battery and charge < min_charge_to_turn_on:
-		value = false
 	if value == is_on and visible == value:
 		return
 	is_on = value
@@ -57,41 +43,28 @@ func set_on(value: bool) -> void:
 	toggled_on_off.emit(is_on)
 
 
+## Flickers hard for `seconds` (scripted story moments).
+func flicker_burst(seconds: float = 1.5) -> void:
+	_burst_left = seconds
+
+
 func _process(delta: float) -> void:
-	_update_battery(delta)
-	_update_flicker(delta)
-
-
-func _update_battery(delta: float) -> void:
-	if not use_battery:
-		return
-	var old := charge
-	if is_on:
-		charge = maxf(charge - delta / battery_seconds, 0.0)
-		if charge <= 0.0:
-			set_on(false)
-	elif recharge_seconds > 0.0:
-		charge = minf(charge + delta / recharge_seconds, 1.0)
-	if not is_equal_approx(old, charge):
-		battery_changed.emit(charge)
-
-
-func _update_flicker(delta: float) -> void:
-	_flicker_amount = 0.0
+	var amount := 0.0
 	var nearest := get_nearest_statue_distance()
-	if nearest < flicker_distance:
-		_flicker_amount = 1.0 - nearest / flicker_distance
-	if use_battery and charge < low_battery_flicker:
-		_flicker_amount = maxf(_flicker_amount, 1.0 - charge / low_battery_flicker)
+	if nearest < _flicker_distance:
+		amount = 1.0 - nearest / _flicker_distance
+	if _burst_left > 0.0:
+		_burst_left -= delta
+		amount = 1.0
 
 	if _dip_timer > 0.0:
 		_dip_timer -= delta
-	elif _flicker_amount > 0.0 and randf() < _flicker_amount * 12.0 * delta:
-		# Start a short dip; closer statues give more frequent, deeper and longer dips.
-		_dip_timer = randf_range(0.03, 0.08 + 0.15 * _flicker_amount)
-		light_energy = _base_energy * (1.0 - flicker_strength * randf_range(0.5, 1.0) * maxf(_flicker_amount, 0.4))
 		return
-	if _dip_timer <= 0.0:
+	if amount > 0.0 and randf() < amount * 12.0 * delta:
+		# A short dip; closer statues give more frequent, deeper and longer dips.
+		_dip_timer = randf_range(0.03, 0.08 + 0.15 * amount)
+		light_energy = _base_energy * (1.0 - flicker_strength * randf_range(0.5, 1.0) * maxf(amount, 0.4))
+	else:
 		light_energy = move_toward(light_energy, _base_energy, 12.0 * delta)
 
 

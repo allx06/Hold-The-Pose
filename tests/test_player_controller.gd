@@ -95,5 +95,33 @@ func _run() -> void:
 	await _frames(30)
 	_check(not player.is_crouching, "stands up again outside (z %.2f)" % player.global_position.z)
 
+	# Jog: faster, stamina runs out in about 4 s and refills in about 6 s.
+	player.global_position = Vector3(0, 0, 8)
+	player.rotation.y = 0
+	player.velocity = Vector3.ZERO
+	await _frames(5)
+	var jog_start := player.global_position
+	Input.action_press("move_forward")
+	Input.action_press("jog")
+	await _frames(30) # reach full speed first
+	jog_start = player.global_position
+	await _frames(60)
+	var jogged := jog_start.z - player.global_position.z
+	_check(player.is_jogging and jogged > 3.6 and jogged < 4.4, "jogs at about 4.2 m/s (%.2f m in 1 s)" % jogged)
+	player.global_position = Vector3(0, 0, 8)
+	await _frames(200)
+	_check(not player.is_jogging and player.stamina < 0.15, "stamina runs out after about 4 s of jogging")
+	Input.action_release("jog")
+	Input.action_release("move_forward")
+	await _frames(370)
+	_check(player.stamina > 0.99, "stamina refills in about 6 s (%.2f)" % player.stamina)
+
+	# Quick turn: 180 degrees in 0.35 s.
+	player.rotation.y = 0.3
+	player.quick_turn()
+	await create_timer(0.45).timeout
+	var turned := absf(wrapf(player.rotation.y - (0.3 + PI), -PI, PI))
+	_check(not player.is_turning and turned < 0.02, "Q turns 180 degrees in 0.35 s")
+
 	print("\n%s: %d failure(s)" % ["OK" if _failures == 0 else "FAILED", _failures])
 	quit(1 if _failures > 0 else 0)

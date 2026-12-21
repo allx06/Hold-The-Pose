@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="StatueTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/statue/statue_tuning.gd" id="1_7ke26"]
+
+[resource]
+script = ExtResource("1_7ke26")
+unseen_speed = 1.9
+catch_up_speed = 2.8
+glance_needed = 0.15
+glance_lock = 4.5
+max_hunters = 1
+touches_before_restart = 3
+camera_shots = 5

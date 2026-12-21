@@ -29,6 +29,9 @@ func _init() -> void:
 	_action("look_up", [_key(KEY_SPACE)])
 	_action("draw", [_mouse(MOUSE_BUTTON_LEFT)])
 	_action("pause", [_key(KEY_ESCAPE)])
+	_action("jog", [_key(KEY_SHIFT)])
+	_action("quick_turn", [_key(KEY_Q)])
+	_action("journal", [_key(KEY_TAB)])
 
 	var layers := ["player", "statue", "world", "interactable", "light_blocker"]
 	for i in layers.size():
