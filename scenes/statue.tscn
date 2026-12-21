@@ -16,9 +16,18 @@ material = SubResource("Mat_plaster")
 radius = 0.15
 height = 0.3
 
+[sub_resource type="CapsuleMesh" id="Mesh_arm"]
+material = SubResource("Mat_plaster")
+radius = 0.07
+height = 0.7
+
 [sub_resource type="CapsuleShape3D" id="Shape_body"]
 radius = 0.3
 height = 1.88
+
+[sub_resource type="CylinderShape3D" id="Shape_touch"]
+height = 1.8
+radius = 0.6
 
 [node name="Statue" type="CharacterBody3D" groups=["statue"]]
 collision_layer = 2
@@ -38,6 +47,72 @@ mesh = SubResource("Mesh_body")
 [node name="Head" type="MeshInstance3D" parent="Mesh"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
 mesh = SubResource("Mesh_head")
+
+[node name="Poses" type="Node3D" parent="Mesh"]
+
+[node name="Idle" type="Node3D" parent="Mesh/Poses"]
+
+[node name="LeftArm" type="MeshInstance3D" parent="Mesh/Poses/Idle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 1.1, 0)
+rotation_degrees = Vector3(0, 0, 8)
+mesh = SubResource("Mesh_arm")
+
+[node name="RightArm" type="MeshInstance3D" parent="Mesh/Poses/Idle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 1.1, 0)
+rotation_degrees = Vector3(0, 0, -8)
+mesh = SubResource("Mesh_arm")
+
+[node name="Reach" type="Node3D" parent="Mesh/Poses"]
+
+[node name="LeftArm" type="MeshInstance3D" parent="Mesh/Poses/Reach"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.42, -0.33)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Mesh_arm")
+
+[node name="RightArm" type="MeshInstance3D" parent="Mesh/Poses/Reach"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 1.1, 0)
+rotation_degrees = Vector3(0, 0, -8)
+mesh = SubResource("Mesh_arm")
+
+[node name="Grab" type="Node3D" parent="Mesh/Poses"]
+
+[node name="LeftArm" type="MeshInstance3D" parent="Mesh/Poses/Grab"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.42, -0.33)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Mesh_arm")
+
+[node name="RightArm" type="MeshInstance3D" parent="Mesh/Poses/Grab"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.42, -0.33)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Mesh_arm")
+
+[node name="Weep" type="Node3D" parent="Mesh/Poses"]
+
+[node name="LeftArm" type="MeshInstance3D" parent="Mesh/Poses/Weep"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 1.65, -0.15)
+rotation_degrees = Vector3(-150, 0, -15)
+mesh = SubResource("Mesh_arm")
+
+[node name="RightArm" type="MeshInstance3D" parent="Mesh/Poses/Weep"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 1.65, -0.15)
+rotation_degrees = Vector3(-150, 0, 15)
+mesh = SubResource("Mesh_arm")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
+path_desired_distance = 1.0
+target_desired_distance = 1.0
+path_max_distance = 2.0
+height = 1.9
+radius = 0.35
+
+[node name="TouchArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 1
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TouchArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_touch")
 
 [node name="SightPoints" type="Node3D" parent="."]
 

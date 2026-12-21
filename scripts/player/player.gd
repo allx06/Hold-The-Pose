@@ -6,6 +6,8 @@ extends CharacterBody3D
 
 ## Emitted when the object under the crosshair changes. `prompt` is "" when nothing is targeted.
 signal interact_target_changed(target: Node, prompt: String)
+## Emitted when a statue catches the player, before the death scare plays.
+signal died(by: Node3D)
 
 @export_group("Movement")
 @export var walk_speed := 3.0
@@ -31,7 +33,12 @@ signal interact_target_changed(target: Node, prompt: String)
 @export_group("Interact")
 @export var interact_distance := 2.0
 
+@export_group("Death")
+@export var death_scare_seconds := 1.4 ## Scare length before the checkpoint reloads.
+@export var reload_on_death := true ## Tests turn this off.
+
 var is_crouching := false
+var is_dead := false
 var interact_target: Node = null
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -58,6 +65,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_dead:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		var limit := deg_to_rad(max_look_angle)
@@ -72,6 +81,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_dead:
+		velocity = Vector3.ZERO
+		return
 	_update_crouch(delta)
 	_update_movement(delta)
 	_update_head_bob(delta)
@@ -155,3 +167,55 @@ func get_camera() -> Camera3D:
 
 func get_flashlight() -> Flashlight:
 	return _flashlight
+
+
+## Called by a statue that touches the player. Plays the death scare, then reloads the checkpoint.
+func die(by: Node3D = null) -> void:
+	if is_dead:
+		return
+	is_dead = true
+	velocity = Vector3.ZERO
+	interact_target = null
+	interact_target_changed.emit(null, "")
+	died.emit(by)
+	_play_death_scare(by)
+
+
+func _play_death_scare(by: Node3D) -> void:
+	# Snap the view onto the statue's face.
+	var tween := create_tween().set_parallel(true).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	if by:
+		var face := by.global_position + Vector3(0, 1.65, 0)
+		var to_face := face - _head.global_position
+		var yaw := atan2(-to_face.x, -to_face.z)
+		var pitch := atan2(to_face.y, Vector2(to_face.x, to_face.z).length())
+		tween.tween_method(func(a: float) -> void: rotation.y = a, rotation.y,
+			rotation.y + wrapf(yaw - rotation.y, -PI, PI), 0.12)
+		tween.tween_property(_head, "rotation:x", pitch, 0.12)
+
+	# Red flash, shake, then fade to black.
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	layer.name = "DeathScare"
+	add_child(layer)
+	var overlay := ColorRect.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.color = Color(0.6, 0.0, 0.0, 0.0)
+	layer.add_child(overlay)
+	var fx := create_tween()
+	fx.tween_property(overlay, "color", Color(0.6, 0.0, 0.0, 0.55), 0.08)
+	fx.tween_property(overlay, "color", Color(0.0, 0.0, 0.0, 1.0), death_scare_seconds * 0.6).set_delay(0.25)
+	var shake := create_tween()
+	for i in 8:
+		shake.tween_property(_camera, "position", Vector3(randf_range(-0.05, 0.05), randf_range(-0.05, 0.05), 0), 0.03)
+	shake.tween_property(_camera, "position", Vector3.ZERO, 0.05)
+
+	if reload_on_death:
+		await get_tree().create_timer(death_scare_seconds).timeout
+		# Looked up at runtime so the script also compiles in tools and tests that run before autoloads.
+		var game_state := get_node_or_null(^"/root/GameState")
+		if game_state:
+			game_state.respawn()
+		else:
+			get_tree().reload_current_scene()

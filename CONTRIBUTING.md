@@ -88,6 +88,14 @@ Fill in the names. Each person owns their area's branches and reviews, but anyon
 - `scenes/statue.tscn` (`Statue`) is frozen only while it is **seen and lit**: one of its `SightPoints`
   markers is in the camera view with nothing in between, and that point is in the flashlight beam or the
   statue stands in an enabled `LightZone`. Read `is_frozen` or listen to `frozen_changed`.
+- While not frozen it walks to the player on the navmesh (`move_speed` 3.5 m/s, the player walks 3.0) and snaps
+  to a new pose (`Mesh/Poses` children) each time it unfreezes. Touching the player while free kills them.
+- `require_light` (on by default) is the plan's rule. Turn it off for a "weeping angel" rule: frozen whenever seen,
+  even in the dark.
+- Levels need a `NavigationRegion3D`. `scripts/levels/runtime_navmesh_bake.gd` bakes it on load from colliders in
+  the `navigation_geometry` group (see `levels/test_statue.tscn`).
+- On death the player plays a short scare, then `GameState.respawn()` reloads the scene. Clues and the death count
+  stay in `GameState`. Room checkpoints come in Phase 2.3.
 - Room lamps: add an `Area3D` with `scripts/statue/light_zone.gd`, shape it to the lit floor area and set
   `light_path` to the lamp light. Turning `enabled` off also turns the light off.
 - Walls block sight on the `world` layer; anything else that should block it goes on `light_blocker`.
@@ -102,6 +110,8 @@ Run headless checks from the project folder:
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_player_controller.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_flashlight.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_statue_visibility.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_statue_movement.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_touch_restart.gd
 ```
 
 Run without `--headless` to also test mouse look.
