@@ -41,6 +41,7 @@ func _run() -> void:
 	statue = level.get_node("Statue")
 	light = player.get_flashlight()
 	var zone: LightZone = level.get_node("Lamp/LightZone")
+	statue.active = false # 1.3 only checks visibility; keep the statue in place.
 	await _frames(20)
 
 	# Open floor: statue 9 m ahead.
