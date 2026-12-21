@@ -50,6 +50,13 @@ static func _make(sound: StringName) -> AudioStreamWAV:
 					samples = part
 				else:
 					_mix(samples, part)
+		&"bell": # One ring of the fire bell.
+			for f in [880.0, 1320.0, 2210.0]:
+				var part := _tone(1.6, func(_t: float) -> float: return f, 0.0, func(t: float) -> float: return 0.35 * minf(t * 200.0, 1.0) * exp(-t * 2.2) * (0.6 + 0.4 * sin(t * 40.0)))
+				if samples.is_empty():
+					samples = part
+				else:
+					_mix(samples, part)
 		&"drawer":
 			samples = _noise(rng, 0.45, 0.5, func(t: float) -> float: return 0.6 * sin(PI * t / 0.45))
 		_:

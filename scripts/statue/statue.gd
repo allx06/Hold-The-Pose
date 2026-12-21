@@ -141,6 +141,13 @@ func wake() -> void:
 		_set_state(State.HUNTING)
 
 
+## Puts the statue back to Dormant (it holds its pose until woken again). Used when Mai leaves a room
+## during a scripted moment.
+func sleep() -> void:
+	wake_pending = false
+	_set_state(State.DORMANT)
+
+
 ## How many statues with this room_id may hunt at once.
 func get_hunter_cap() -> int:
 	return mini(room_caps.get(room_id, _t.max_hunters), _t.max_hunters)

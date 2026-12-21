@@ -1,0 +1,377 @@
+extends "res://tools/build_vertical_slice.gd"
+## Generates levels/school.tscn: the whole school in graybox (Phase 4.1), driven by scripts/levels/school.gd.
+## Uses the vertical slice builder's helpers. Run:
+## Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tools/build_school.gd
+##
+## Layout (metres, north = -Z, ground floor at y = 0):
+##   Entrance hall   x -6..6        z -5..5        front door in the south wall
+##   Hallway (hub)   x -1.5..1.5    z -34..-5.6    a lamp at every doorway
+##   Classroom       x -11.5..-1.9  z -15.5..-7    west of the hub, door at z -11
+##   Plaster room    x -11.5..-1.9  z -29..-18     west, door at z -23.5 (key from the classroom)
+##   Main studio     x 1.9..13.5    z -17..-7      east, door at z -12 (Ann's portrait)
+##   Stairwell       x 1.9..7.5     z -33..-20     east, door at z -21.5; ramp up (gate) and ramp down
+##   Sculpture hall  x 4.5..16      z -46..-33.5   2nd floor, y 4.5
+##   Basement        x -10..4.4     z -46..-33.5   y -4.5, no light
+
+const SCHOOL_OUT := "res://levels/school.tscn"
+const SCHOOL_SCRIPT := "res://scripts/levels/school.gd"
+const UPPER := 4.5
+const LOWER := -4.5
+
+
+func _initialize() -> void:
+	_build()
+	var packed := PackedScene.new()
+	var err := packed.pack(root_node)
+	if err == OK:
+		err = ResourceSaver.save(packed, SCHOOL_OUT)
+	print("build_school: ", error_string(err))
+	root_node.free()
+	quit(0 if err == OK else 1)
+
+
+func _box_room(parent: Node, name: String, min_c: Vector3, max_c: Vector3) -> void:
+	_csg(parent, name, max_c - min_c, (min_c + max_c) / 2.0, CSGShape3D.OPERATION_SUBTRACTION, _mat("plaster", Color(0.58, 0.55, 0.5)))
+	var floor_size := Vector3(max_c.x - min_c.x, 0.02, max_c.z - min_c.z)
+	_mesh_box(parent.get_parent(), name + "Floor", floor_size, Vector3((min_c.x + max_c.x) / 2.0, min_c.y + 0.01, (min_c.z + max_c.z) / 2.0), _mat("floor", Color(0.3, 0.24, 0.19)))
+
+
+func _doorway(parent: Node, name: String, center: Vector3, across_x: bool, width := 1.6) -> void:
+	var size := Vector3(1.0, 2.4, width) if across_x else Vector3(width, 2.4, 1.0)
+	_csg(parent, name, size, center, CSGShape3D.OPERATION_SUBTRACTION, _mat("plaster", Color()))
+
+
+## A sloped walkway from `from` (x centre, floor y, z) to `to`, `width` wide. Its top surface passes through both.
+func _ramp(parent: Node, name: String, from: Vector3, to: Vector3, width: float) -> void:
+	var run := to - from
+	var length := run.length()
+	var angle := atan2(run.y, -run.z) # Rising toward -Z is a positive turn about X.
+	var body := _solid(parent, name, Vector3(width, 0.3, length), (from + to) / 2.0, _mat("wood", Color()))
+	body.rotation.x = angle
+	body.position += body.transform.basis.y * -0.15
+
+
+## A lamp `height` above a floor at `floor_y` (the slice helper assumes the floor is at y = 0).
+func _lamp_at(parent: Node, name: String, pos: Vector3, floor_y: float, zone_radius: float, energy: float) -> void:
+	_lamp(parent, name, Vector3(pos.x, pos.y - floor_y, pos.z), zone_radius, energy)
+	(parent.get_node(name) as Node3D).position.y = pos.y
+
+
+func _clue(parent: Node, name: String, pos: Vector3, size: Vector3, color: Color, id: StringName,
+		prompt: String, title: String, body: String, thought: String, journal: String) -> Node:
+	var c := _solid(parent, name, size, pos, _mat(String(id), color), INTERACTABLE, load("res://scripts/interaction/clue.gd"), false)
+	(c.get_node("CollisionShape3D").shape as BoxShape3D).size = size.max(Vector3(0.4, 0.2, 0.4))
+	_text(c, prompt, title, body, thought)
+	c.set("clue_id", id)
+	c.set("journal_text", journal)
+	return c
+
+
+func _door(name: String, size: Vector3, pos: Vector3, yaw: float, locked: bool, locked_prompt: String,
+		key_flag := &"", key_message := "", open_flag := &"") -> Node:
+	var d := _solid(root_node, name, size, pos, _mat("dark_wood", Color(0.22, 0.15, 0.1)),
+		WORLD | INTERACTABLE, load("res://scripts/interaction/locked_door.gd"), false)
+	d.rotation.y = yaw
+	d.set("locked", locked)
+	d.set("locked_prompt", locked_prompt)
+	d.set("key_flag", key_flag)
+	d.set("key_message", key_message)
+	d.set("open_flag", open_flag)
+	return d
+
+
+func _checkpoint(parent: Node, name: String, id: StringName, pos: Vector3, size: Vector3, spawn: Vector3, yaw: float) -> void:
+	var cp := _area(parent, name, "res://scripts/levels/room_checkpoint.gd", pos, size)
+	cp.set("checkpoint_id", id)
+	_marker(cp, "Spawn", spawn - pos, yaw)
+
+
+func _threshold_at(parent: Node, name: String, pos: Vector3, yaw: float, lamp_path: String) -> void:
+	_threshold(parent, name, pos, lamp_path)
+	(parent.get_node(name) as Node3D).rotation.y = yaw
+
+
+func _build() -> void:
+	root_node = Node3D.new()
+	root_node.name = "School"
+	root_node.set_script(load(SCHOOL_SCRIPT))
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.01, 0.01, 0.015)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.3, 0.3, 0.38)
+	env.ambient_light_energy = 0.25
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.05, 0.05, 0.06)
+	env.fog_density = 0.03
+	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
+	we.environment = env
+	_add(root_node, we)
+
+	var nav := NavigationRegion3D.new()
+	nav.name = "NavigationRegion3D"
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = WORLD
+	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
+	nm.geometry_source_group_name = &"navigation_geometry"
+	nm.agent_height = 2.0
+	nm.agent_radius = 0.5
+	nm.agent_max_climb = 0.25
+	nav.navigation_mesh = nm
+	nav.set_script(load("res://scripts/levels/runtime_navmesh_bake.gd"))
+	_add(root_node, nav)
+
+	# --- Building shell: one solid block with every room cut out.
+	var building := CSGCombiner3D.new()
+	building.name = "Building"
+	building.use_collision = true
+	building.collision_layer = WORLD
+	building.collision_mask = 0
+	building.add_to_group("navigation_geometry", true)
+	_add(nav, building)
+	_csg(building, "Shell", Vector3(30, 16, 53), Vector3(2, 3, -20.5), CSGShape3D.OPERATION_UNION, _mat("exterior", Color(0.25, 0.23, 0.21)))
+	_box_room(building, "EntranceHall", Vector3(-6, 0, -5), Vector3(6, 4, 5))
+	_box_room(building, "Hallway", Vector3(-1.5, 0, -34), Vector3(1.5, 3, -5.6))
+	_box_room(building, "Classroom", Vector3(-11.5, 0, -15.5), Vector3(-1.9, 3.5, -7))
+	_box_room(building, "PlasterRoom", Vector3(-11.5, 0, -29), Vector3(-1.9, 4.2, -18))
+	_box_room(building, "MainStudio", Vector3(1.9, 0, -17), Vector3(13.5, 4.2, -7))
+	_box_room(building, "Stairwell", Vector3(1.9, LOWER, -33), Vector3(7.5, 9, -20))
+	_box_room(building, "SculptureHall", Vector3(4.5, UPPER, -46), Vector3(16, 10.5, -33.5))
+	_box_room(building, "Basement", Vector3(-10, LOWER, -46), Vector3(4.4, LOWER + 3.0, -33.5))
+	_csg(building, "FrontDoorway", Vector3(1.8, 2.6, 1.0), Vector3(0, 1.3, 5.3), CSGShape3D.OPERATION_SUBTRACTION, _mat("plaster", Color()))
+	_doorway(building, "HallToHallwayDoorway", Vector3(0, 1.2, -5.3), false)
+	_doorway(building, "ClassroomDoorway", Vector3(-1.7, 1.2, -11), true)
+	_doorway(building, "PlasterDoorway", Vector3(-1.7, 1.2, -23.5), true)
+	_doorway(building, "StudioDoorway", Vector3(1.7, 1.2, -12), true)
+	_doorway(building, "StairwellDoorway", Vector3(1.7, 1.2, -21.5), true, 2.0)
+	_doorway(building, "SculptureDoorway", Vector3(6.05, UPPER + 1.2, -33.25), false, 2.4)
+	_doorway(building, "BasementDoorway", Vector3(3.15, LOWER + 1.2, -33.25), false, 2.4)
+
+	# --- Stairwell: ground landing, ramp down (west half) and ramp up (east half) with a divider between.
+	var stairs := Node3D.new()
+	stairs.name = "Stairs"
+	_add(nav, stairs)
+	_solid(stairs, "GroundLanding", Vector3(5.6, 0.3, 3.0), Vector3(4.7, -0.15, -21.5), _mat("wood", Color()))
+	_ramp(stairs, "RampDown", Vector3(3.15, 0, -23), Vector3(3.15, LOWER, -32), 2.5)
+	_ramp(stairs, "RampUp", Vector3(6.05, 0, -23), Vector3(6.05, UPPER, -32), 2.9)
+	_solid(stairs, "UpperLanding", Vector3(2.9, 0.3, 1.0), Vector3(6.05, UPPER - 0.15, -32.5), _mat("wood", Color()))
+	_solid(stairs, "Divider", Vector3(0.2, 10.0, 9.0), Vector3(4.5, 0.5, -27.5), _mat("plaster", Color()))
+
+	var wood := _mat("wood", Color(0.36, 0.25, 0.17))
+	var dark_wood := _mat("dark_wood", Color(0.22, 0.15, 0.1))
+	var stone := _mat("stone", Color(0.45, 0.44, 0.42))
+
+	# --- Entrance hall (as in the vertical slice, minus the portrait).
+	var hall := Node3D.new()
+	hall.name = "EntranceHallProps"
+	_add(nav, hall)
+	_door("FrontDoor", Vector3(1.8, 2.6, 0.15), Vector3(0, 1.3, 5.15), 0.0, true, "Locked")
+	_solid(hall, "LedgerPodium", Vector3(0.6, 1.0, 0.5), Vector3(2.4, 0.5, 3.6), wood)
+	var ledger := _solid(root_node, "Ledger", Vector3(0.45, 0.06, 0.32), Vector3(2.4, 1.03, 3.6), _mat("paper", Color(0.75, 0.7, 0.58)),
+		INTERACTABLE, INSPECTABLE, false)
+	_text(ledger, "Read the ledger", "After-hours ledger",
+		"A column of names and times, the last entry three years old.\n(Text to be written in Phase 5.4.)",
+		"Somebody should have signed out that night.")
+	_solid(hall, "ReceptionDesk", Vector3(3.0, 1.0, 0.8), Vector3(-3.5, 0.5, 1.5), wood)
+	_solid(hall, "BenchWest", Vector3(0.6, 0.45, 2.4), Vector3(-5.4, 0.225, -2.0), wood)
+	_solid(hall, "BenchEast", Vector3(0.6, 0.45, 2.4), Vector3(5.4, 0.225, -2.0), wood)
+	_solid(hall, "MemorialPlinth", Vector3(1.2, 1.2, 0.6), Vector3(3.5, 0.6, -4.4), stone)
+	var memorial := _solid(root_node, "Memorial", Vector3(1.0, 0.7, 0.06), Vector3(3.5, 1.7, -4.67), _mat("brass", Color(0.45, 0.36, 0.18)),
+		WORLD | INTERACTABLE, INSPECTABLE, false)
+	_text(memorial, "Read the plaque", "Memorial plaque",
+		"IN MEMORY OF THE SEVEN STUDENTS\nWHO WERE LOST IN THE STUDIO FIRE\n\n(seven names, to be written in Phase 5.4)",
+		"Seven names. Why does it feel like one is missing?")
+	_solid(hall, "Pillar1", Vector3(0.6, 4.0, 0.6), Vector3(-2.5, 2.0, -2.0), _mat("plaster", Color()))
+	_solid(hall, "Pillar2", Vector3(0.6, 4.0, 0.6), Vector3(2.5, 2.0, -2.0), _mat("plaster", Color()))
+	_solid(hall, "BustPlinth", Vector3(0.6, 1.0, 0.6), Vector3(4.9, 0.5, 0.6), stone)
+
+	# --- Main studio: Ann's portrait on an easel in the middle, facing the door. Statues come in Phase 4.2.
+	var studio := Node3D.new()
+	studio.name = "StudioProps"
+	_add(nav, studio)
+	_solid(studio, "PortraitEasel", Vector3(0.5, 1.1, 0.9), Vector3(9.2, 0.55, -12), wood)
+	var portrait := _solid(root_node, "Portrait", Vector3(0.08, 1.0, 0.8), Vector3(9.0, 1.6, -12), _mat("canvas", Color(0.82, 0.78, 0.66)),
+		WORLD | INTERACTABLE, INSPECTABLE, false)
+	_text(portrait, "Draw on the portrait", "Unfinished portrait",
+		"A girl's portrait, never finished: no eyes, no hands, only the outline of a face.\nThe pencil on the easel ledge is still sharp.",
+		"She looks like she is waiting for someone to finish her.")
+	for i in 4:
+		_solid(studio, "Stool%d" % i, Vector3(0.4, 0.6, 0.4), Vector3(6.5 + (i % 2) * 5.0, 0.3, -9.0 - (i / 2) * 6.0), wood)
+	_solid(studio, "Pedestal1", Vector3(0.8, 1.0, 0.8), Vector3(12.5, 0.5, -8.2), stone)
+	_solid(studio, "Pedestal2", Vector3(0.8, 1.0, 0.8), Vector3(12.5, 0.5, -15.8), stone)
+	_solid(studio, "SupplyShelf", Vector3(0.5, 2.0, 3.0), Vector3(13.2, 1.0, -12), wood)
+
+	# --- Classroom (the slice's puzzle, turned to face the east door): teacher's desk at the west end,
+	# plate in front of it, sketchbook and the plaster room key in the drawer.
+	var classroom := Node3D.new()
+	classroom.name = "ClassroomProps"
+	_add(nav, classroom)
+	for x in [-7.2, -4.8]:
+		for z in [-8.6, -13.4]:
+			_solid(classroom, "Desk%d%d" % [int(-x), int(-z)], Vector3(0.6, 0.75, 1.2), Vector3(x, 0.375, z), wood)
+	var teacher_desk := _solid(classroom, "TeacherDesk", Vector3(1.8, 0.8, 0.8), Vector3(-10.3, 0.4, -11.2), dark_wood)
+	teacher_desk.rotation.y = PI / 2.0 # Drawer side faces east, toward the door.
+	_mesh_box(classroom, "Chalkboard", Vector3(0.05, 1.4, 4.0), Vector3(-11.45, 1.8, -11.2), _mat("chalkboard", Color(0.1, 0.16, 0.12)))
+	_solid(classroom, "BurnedCabinet", Vector3(1.8, 2.0, 0.6), Vector3(-10.4, 1.0, -15.1), _mat("charred", Color(0.08, 0.07, 0.06)))
+	var drawer: Node3D = load("res://scripts/interaction/drawer.gd").new()
+	drawer.name = "Drawer"
+	drawer.position = Vector3(0.45, 0.12, 0.1)
+	drawer.set("open_offset", Vector3(0, 0, 0.5))
+	_add(teacher_desk, drawer)
+	_mesh_box(drawer, "Box", Vector3(0.6, 0.14, 0.6), Vector3.ZERO, _mat("drawer", Color(0.3, 0.2, 0.13)))
+	var sketchbook := _clue(drawer, "Sketchbook", Vector3(-0.1, 0.1, 0.05), Vector3(0.3, 0.05, 0.22), Color(0.55, 0.12, 0.1), &"sketchbook",
+		"Take the sketchbook", "Ann's sketchbook",
+		"Page after page of the practice models, drawn from every side. In the margins: tiny eyes, sketched over and over until they look back.",
+		"She drew them like they were alive.",
+		"Ann's sketchbook, from the teacher's desk. She drew the statues like they were alive. (Ann's eyes)")
+	(sketchbook.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.3, 0.2, 0.4)
+	var key := _solid(drawer, "PlasterKey", Vector3(0.12, 0.03, 0.06), Vector3(0.2, 0.09, -0.12), _mat("brass", Color()),
+		INTERACTABLE, load("res://scripts/interaction/key_item.gd"), false)
+	(key.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.25, 0.2, 0.25)
+	key.set("key_flag", &"plaster_key")
+	key.set("interact_prompt", "Take the key")
+	key.set("pickup_message", "A key tagged \"Plaster room\". You pocket it.")
+	var plate: Area3D = load("res://scenes/pressure_plate.tscn").instantiate()
+	plate.name = "Plate"
+	plate.position = Vector3(-8.6, 0, -11.2)
+	_add(classroom, plate)
+
+	# --- Plaster room: shelves along the west wall. The mirror puzzle comes in Phase 4.3; for now the
+	# class photo sits on a table so the unlock order can be played.
+	var plaster := Node3D.new()
+	plaster.name = "PlasterProps"
+	_add(nav, plaster)
+	_solid(plaster, "ShelvesWest", Vector3(1.0, 3.0, 8.0), Vector3(-11.0, 1.5, -23.5), wood)
+	_solid(plaster, "ShelvesNorth", Vector3(6.0, 2.2, 0.8), Vector3(-7.0, 1.1, -28.6), wood)
+	_solid(plaster, "WorkTable", Vector3(2.0, 0.85, 1.0), Vector3(-6.5, 0.425, -21.0), wood)
+	for i in 3:
+		_solid(plaster, "CastPlinth%d" % i, Vector3(0.6, 1.1, 0.6), Vector3(-4.0 - i * 2.0, 0.55, -26.0), stone)
+	_clue(root_node, "ClassPhoto", Vector3(-6.5, 0.9, -21.0), Vector3(0.35, 0.03, 0.28), Color(0.6, 0.58, 0.5), &"class_photo",
+		"Take the photo", "Class photo",
+		"The whole art class on the studio steps. Everyone is looking at the camera except one girl at the edge, whose hands are folded over a sketchbook.",
+		"Nobody wrote her name on the back.",
+		"The class photo, from the plaster room. Ann is at the edge, hands on her sketchbook. (Ann's hands)")
+
+	# --- Sculpture hall (2nd floor): placeholder for Phase 4.4. The teacher's letter is on a pedestal.
+	var sculpture := Node3D.new()
+	sculpture.name = "SculptureProps"
+	_add(nav, sculpture)
+	_solid(sculpture, "LetterPedestal", Vector3(0.8, 1.0, 0.8), Vector3(12.0, UPPER + 0.5, -42.0), stone)
+	_solid(sculpture, "Balcony", Vector3(3.0, 0.3, 10.0), Vector3(14.5, UPPER + 2.6, -40.0), wood)
+	_clue(root_node, "TeachersLetter", Vector3(12.0, UPPER + 1.03, -42.0), Vector3(0.3, 0.02, 0.22), Color(0.85, 0.82, 0.72), &"teachers_letter",
+		"Read the letter", "Ms. Reyes's letter",
+		"An unsent letter to the school board, asking why one student's name was left off the memorial. (Full text in Phase 5.4.)",
+		"She tried to tell them.",
+		"Ms. Reyes's letter, from the sculpture hall. She knew Ann's face had been forgotten. (Ann's face)")
+
+	# --- Basement: dark storeroom shell for Phase 4.5.
+	var basement := Node3D.new()
+	basement.name = "BasementProps"
+	_add(nav, basement)
+	for i in 3:
+		_solid(basement, "Crates%d" % i, Vector3(1.2, 1.2, 1.2), Vector3(-7.0 + i * 3.5, LOWER + 0.6, -42.0), wood)
+
+	# --- Doors and gates in unlock order.
+	var classroom_door := _door("ClassroomDoor", Vector3(1.6, 2.4, 0.12), Vector3(-1.7, 1.2, -11), PI / 2.0, true,
+		"Locked from the inside?", &"", "", &"classroom_open")
+	classroom_door.set("open_prompt", "Open")
+	_door("PlasterDoor", Vector3(1.6, 2.4, 0.12), Vector3(-1.7, 1.2, -23.5), PI / 2.0, true,
+		"Locked. A paper tag on the handle: \"Plaster room\".", &"plaster_key", "The plaster room key turns.", &"plaster_open")
+	_door("StairGate", Vector3(2.9, 2.4, 0.12), Vector3(6.05, 1.35, -23.2), 0.0, true,
+		"The stair gate is chained shut.", &"", "", &"stair_gate_open")
+	_door("BasementDoor", Vector3(2.4, 2.4, 0.15), Vector3(3.15, LOWER + 1.2, -33.25), 0.0, true,
+		"Locked. Something heavy is stacked behind it.", &"", "", &"basement_open")
+
+	# --- Lamps: one in the hallway at every doorway (a safe threshold statues never cross), plus room lamps.
+	var lamps := Node3D.new()
+	lamps.name = "Lamps"
+	_add(root_node, lamps)
+	_lamp(lamps, "HallLampWest", Vector3(-3.5, 3.8, 0.0), 2.6, 2.2)
+	_lamp(lamps, "HallLampEast", Vector3(3.5, 3.8, 2.5), 2.6, 2.2)
+	_lamp(lamps, "HallwayLampSouth", Vector3(0, 2.8, -6.4), 1.2, 1.2)
+	_lamp(lamps, "ClassroomDoorLamp", Vector3(-0.6, 2.8, -11), 1.2, 1.2)
+	_lamp(lamps, "PlasterDoorLamp", Vector3(-0.6, 2.8, -23.5), 1.2, 1.2)
+	_lamp(lamps, "StudioDoorLamp", Vector3(0.6, 2.8, -12), 1.2, 1.2)
+	_lamp(lamps, "StairwellDoorLamp", Vector3(0.6, 2.8, -21.5), 1.2, 1.2)
+	_lamp_at(lamps, "SculptureLandingLamp", Vector3(6.05, UPPER + 2.8, -32.4), UPPER, 1.2, 1.2)
+	_lamp_at(lamps, "BasementLandingLamp", Vector3(3.15, LOWER + 2.8, -32.4), LOWER, 1.2, 1.2)
+	_lamp(lamps, "ClassroomLampFront", Vector3(-4.0, 3.3, -11.0), 2.0, 1.8)
+	_lamp(lamps, "ClassroomLampBack", Vector3(-8.0, 3.3, -14.0), 1.8, 1.6)
+	_lamp(lamps, "StudioLamp", Vector3(7.5, 3.9, -12.0), 2.5, 2.0)
+	_lamp(lamps, "PlasterLamp", Vector3(-6.5, 3.9, -21.0), 2.0, 1.6)
+	_lamp_at(lamps, "SculptureLampSouth", Vector3(10.0, UPPER + 5.5, -37.0), UPPER, 2.5, 2.2)
+	_lamp_at(lamps, "SculptureLampNorth", Vector3(10.0, UPPER + 5.5, -43.0), UPPER, 2.5, 2.2)
+	var thresholds := Node3D.new()
+	thresholds.name = "SafeThresholds"
+	_add(root_node, thresholds)
+	_threshold_at(thresholds, "HallDoorway", Vector3(0, 0, -5.3), 0.0, "../../Lamps/HallwayLampSouth/Light")
+	_threshold_at(thresholds, "ClassroomDoorway", Vector3(-1.7, 0, -11), PI / 2.0, "../../Lamps/ClassroomDoorLamp/Light")
+	_threshold_at(thresholds, "PlasterDoorway", Vector3(-1.7, 0, -23.5), PI / 2.0, "../../Lamps/PlasterDoorLamp/Light")
+	_threshold_at(thresholds, "StudioDoorway", Vector3(1.7, 0, -12), PI / 2.0, "../../Lamps/StudioDoorLamp/Light")
+	_threshold_at(thresholds, "StairwellDoorway", Vector3(1.7, 0, -21.5), PI / 2.0, "../../Lamps/StairwellDoorLamp/Light")
+	_threshold_at(thresholds, "SculptureDoorway", Vector3(6.05, UPPER, -33.25), 0.0, "../../Lamps/SculptureLandingLamp/Light")
+	_threshold_at(thresholds, "BasementDoorway", Vector3(3.15, LOWER, -33.25), 0.0, "../../Lamps/BasementLandingLamp/Light")
+
+	# --- Statues: the tutorial bust in the hall and the classroom's two practice models.
+	# The studio (4.2), plaster room (4.3), sculpture hall (4.4) and basement (4.5) get theirs later.
+	var statue_scene: PackedScene = load("res://scenes/statue.tscn")
+	var statues := Node3D.new()
+	statues.name = "Statues"
+	_add(root_node, statues)
+	for data in [
+			["TutorialBust", Vector3(4.9, 1.0, 0.6), PI / 2.0, &"entrance_hall", 1, true],
+			["ClassroomPlate", Vector3(-8.6, 0, -11.2), -PI / 2.0, &"classroom", 0, false],
+			["ClassroomCorner", Vector3(-10.5, 0, -8.2), -2.4, &"classroom", 0, false]]:
+		var s: Node3D = statue_scene.instantiate()
+		s.name = data[0]
+		s.position = data[1]
+		s.rotation.y = data[2]
+		s.set("room_id", data[3])
+		s.set("kind", data[4])
+		s.set("start_awake", data[5])
+		_add(statues, s)
+
+	# --- Triggers, checkpoints (one per room entrance, in the lit hallway) and map rooms.
+	var triggers := Node3D.new()
+	triggers.name = "Triggers"
+	_add(root_node, triggers)
+	_area(triggers, "ClassroomEntry", "res://scripts/levels/trigger_area.gd", Vector3(-3.0, 1, -11), Vector3(1.2, 2.0, 3.0))
+	var checkpoints := Node3D.new()
+	checkpoints.name = "Checkpoints"
+	_add(root_node, checkpoints)
+	_checkpoint(checkpoints, "EntranceHall", &"entrance_hall", Vector3(0, 1, -4.2), Vector3(2.0, 2.0, 0.8), Vector3(0, 0, -3.4), PI)
+	_checkpoint(checkpoints, "Classroom", &"classroom", Vector3(-0.9, 1, -11), Vector3(0.8, 2.0, 2.4), Vector3(-0.3, 0, -11), PI / 2.0)
+	_checkpoint(checkpoints, "PlasterRoom", &"plaster_room", Vector3(-0.9, 1, -23.5), Vector3(0.8, 2.0, 2.4), Vector3(-0.3, 0, -23.5), PI / 2.0)
+	_checkpoint(checkpoints, "Studio", &"studio", Vector3(0.9, 1, -12), Vector3(0.8, 2.0, 2.4), Vector3(0.3, 0, -12), -PI / 2.0)
+	_checkpoint(checkpoints, "SculptureHall", &"sculpture_hall", Vector3(6.05, UPPER + 1, -32.4), Vector3(2.6, 2.0, 0.8), Vector3(6.05, UPPER, -32.4), 0.0)
+	_checkpoint(checkpoints, "Basement", &"basement", Vector3(3.15, LOWER + 1, -32.4), Vector3(2.2, 2.0, 0.8), Vector3(3.15, LOWER, -32.0), 0.0)
+	var map := Node3D.new()
+	map.name = "MapRooms"
+	_add(root_node, map)
+	for r in [["EntranceHall", &"entrance_hall", "Entrance hall", &"", Vector3(-6, 0, -5), Vector3(6, 3, 5)],
+			["Hallway", &"hallway", "Hallway", &"", Vector3(-1.5, 0, -34), Vector3(1.5, 3, -5.6)],
+			["Classroom", &"classroom", "Classroom 2-B", &"sketchbook", Vector3(-11.5, 0, -15.5), Vector3(-1.9, 3, -7)],
+			["PlasterRoom", &"plaster_room", "Plaster room", &"class_photo", Vector3(-11.5, 0, -29), Vector3(-1.9, 3, -18)],
+			["MainStudio", &"studio", "Main studio", &"", Vector3(1.9, 0, -17), Vector3(13.5, 3, -7)],
+			["Stairwell", &"stairwell", "Stairs", &"", Vector3(1.9, LOWER, -33), Vector3(7.5, UPPER + 2, -20)],
+			["SculptureHall", &"sculpture_hall", "Sculpture hall (2F)", &"teachers_letter", Vector3(4.5, UPPER, -46), Vector3(16, UPPER + 3, -33.5)],
+			["Basement", &"basement", "Basement storeroom", &"sign_in_sheet", Vector3(-10, LOWER, -46), Vector3(4.4, LOWER + 3, -33.5)]]:
+		var mn: Vector3 = r[4]
+		var mx: Vector3 = r[5]
+		var room := _area(map, r[0], "res://scripts/levels/map_room.gd", (mn + mx) / 2.0, mx - mn)
+		room.set("room_id", r[1])
+		room.set("display_name", r[2])
+		room.set("clue_id", r[3])
+
+	var player: Node3D = load("res://scenes/player.tscn").instantiate()
+	player.name = "Player"
+	player.position = Vector3(0, 0, 3.0)
+	_add(root_node, player)
+	var hud: Node = load("res://ui/hud.tscn").instantiate()
+	hud.name = "HUD"
+	_add(root_node, hud)
+	hud.set("player_path", NodePath("../Player"))

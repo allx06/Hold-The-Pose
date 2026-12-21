@@ -82,6 +82,7 @@ func take_photo() -> bool:
 	_cooldown_left = cooldown
 	var locked := lock_statues_in_frame()
 	_flash_burst()
+	_check_secrets()
 	photo_taken.emit(locked)
 	_capture()
 	return true
@@ -113,6 +114,17 @@ func lock_statues_in_frame() -> Array:
 				locked.append(statue)
 				break
 	return locked
+
+
+## Lets photo-only writing in the frame know it was photographed.
+func _check_secrets() -> void:
+	var cam := _camera()
+	var exclude: Array[RID] = []
+	if owner is CollisionObject3D:
+		exclude.append((owner as CollisionObject3D).get_rid())
+	for secret in get_tree().get_nodes_in_group(&"photo_secret"):
+		if secret.has_method(&"check_photo"):
+			secret.check_photo(cam, exclude)
 
 
 func _flash_burst() -> void:

@@ -46,7 +46,7 @@ func _run() -> void:
 	_check(start != null and current_scene.find_child("Quit", true, false) != null, "main menu has Start and Quit")
 	game_state.add_clue(&"sketchbook") # Start must clear old progress.
 	start.pressed.emit()
-	_check(await _wait_scene("res://levels/vertical_slice.tscn"), "Start loads the vertical slice")
+	_check(await _wait_scene("res://levels/school.tscn"), "Start loads the school")
 	_check(game_state.clues_found.is_empty() and game_state.deaths == 0, "Start begins a new game")
 
 	var level := current_scene

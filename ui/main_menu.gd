@@ -3,7 +3,7 @@ extends Control
 ## Difficulty only changes statue tuning (speeds, lock times, touches, hunters, camera shots); puzzles stay
 ## the same. The choice is remembered between sessions.
 
-const FIRST_LEVEL := "res://levels/vertical_slice.tscn"
+const FIRST_LEVEL := "res://levels/school.tscn"
 const DIFFICULTY_NAMES := ["Easy", "Normal", "Hard"]
 const DIFFICULTY_HINTS := [
 	"Statues are slower, a glance holds them longer, 3 touches before a restart, 5 photos per room.",
@@ -36,7 +36,7 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", 54)
 	box.add_child(title)
 	var sub := Label.new()
-	sub.text = "Vertical slice"
+	sub.text = "Graybox build"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.modulate = Color(1, 1, 1, 0.55)
 	box.add_child(sub)

@@ -50,15 +50,17 @@ func _run() -> void:
 	print("\n%s: %d failure(s)" % ["OK" if _failures == 0 else "FAILED", _failures])
 	quit(1 if _failures > 0 else 0)
 
-## One playthrough from the main menu. Returns {done, stage, time, touches, restarts}.
+## One playthrough of the slice from a new game. Returns {done, stage, time, touches, restarts}.
 func _play() -> Dictionary:
 	touches = 0
 	restarts = 0
 	game_state.set_meta(&"_t", 0.0)
-	change_scene_to_file("res://ui/main_menu.tscn")
-	await _wait_new_scene(null)
-	current_scene.find_child("Start", true, false).pressed.emit()
-	await _wait_new_scene(current_scene)
+	# The main menu now starts the full school, so start a new game on the slice directly.
+	var previous := current_scene
+	paused = false # The previous run ended on the end panel, which pauses.
+	game_state.new_game()
+	change_scene_to_file(SLICE)
+	await _wait_new_scene(previous)
 	_bind()
 	var start_ms := 0.0
 	var t := 0.0
