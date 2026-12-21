@@ -71,3 +71,22 @@ Fill in the names. Each person owns their area's branches and reviews, but anyon
 | 3D art | Statues, props, textures, PS1 shader look (Phase 6) | _TBD_ |
 | Audio | SFX, ambience, music, audio cues (Phases 3 and 6) | _TBD_ |
 | Story and UI | Clue text, intro and ending, menus, HUD (Phases 2 and 5) | _TBD_ |
+
+## Player and interactables
+
+- The player is `scenes/player.tscn` (`scripts/player/player.gd`, class `Player`). Drop it into any level.
+- Anything the player can use (door, clue, easel) is a physics body or `Area3D` on the `interactable`
+  layer with a method `interact(player)` and, optionally, an `interact_prompt` String for the HUD.
+  See `scripts/interaction/test_interactable.gd`.
+- The player emits `interact_target_changed(target, prompt)` when the crosshair target changes.
+- `levels/test_player.tscn` is the current main scene for testing movement (crouch tunnel, ramp, test button).
+
+## Tests
+
+Run headless checks from the project folder:
+
+```
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_player_controller.gd
+```
+
+Run without `--headless` to also test mouse look.
