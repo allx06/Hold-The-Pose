@@ -1,0 +1,63 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/statue/statue.gd" id="1_statue"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_plaster"]
+albedo_color = Color(0.86, 0.84, 0.8, 1)
+roughness = 0.9
+
+[sub_resource type="CapsuleMesh" id="Mesh_body"]
+material = SubResource("Mat_plaster")
+radius = 0.28
+height = 1.6
+
+[sub_resource type="SphereMesh" id="Mesh_head"]
+material = SubResource("Mat_plaster")
+radius = 0.15
+height = 0.3
+
+[sub_resource type="CapsuleShape3D" id="Shape_body"]
+radius = 0.3
+height = 1.88
+
+[node name="Statue" type="CharacterBody3D" groups=["statue"]]
+collision_layer = 2
+collision_mask = 4
+script = ExtResource("1_statue")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.94, 0)
+shape = SubResource("Shape_body")
+
+[node name="Mesh" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("Mesh_body")
+
+[node name="Head" type="MeshInstance3D" parent="Mesh"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
+mesh = SubResource("Mesh_head")
+
+[node name="SightPoints" type="Node3D" parent="."]
+
+[node name="Head" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
+
+[node name="LeftShoulder" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 1.38, 0)
+
+[node name="RightShoulder" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 1.38, 0)
+
+[node name="Chest" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+
+[node name="Hips" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+
+[node name="Knees" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+
+[node name="Feet" type="Marker3D" parent="SightPoints"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)

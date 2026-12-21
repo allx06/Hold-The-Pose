@@ -79,7 +79,20 @@ Fill in the names. Each person owns their area's branches and reviews, but anyon
   layer with a method `interact(player)` and, optionally, an `interact_prompt` String for the HUD.
   See `scripts/interaction/test_interactable.gd`.
 - The player emits `interact_target_changed(target, prompt)` when the crosshair target changes.
-- `levels/test_player.tscn` is the current main scene for testing movement (crouch tunnel, ramp, test button).
+- `levels/test_player.tscn` tests movement (crouch tunnel, ramp, test button).
+- The flashlight is `Head/Camera3D/Flashlight` (`Flashlight`, get it with `player.get_flashlight()`).
+  Battery is off by default (`use_battery`). It flickers when a node in the `statue` group is near.
+
+## Statues and light
+
+- `scenes/statue.tscn` (`Statue`) is frozen only while it is **seen and lit**: one of its `SightPoints`
+  markers is in the camera view with nothing in between, and that point is in the flashlight beam or the
+  statue stands in an enabled `LightZone`. Read `is_frozen` or listen to `frozen_changed`.
+- Room lamps: add an `Area3D` with `scripts/statue/light_zone.gd`, shape it to the lit floor area and set
+  `light_path` to the lamp light. Turning `enabled` off also turns the light off.
+- Walls block sight on the `world` layer; anything else that should block it goes on `light_blocker`.
+- `levels/test_statue.tscn` is the current main scene (pillar, low wall, lamp, one statue tinted blue when frozen
+  and red when free).
 
 ## Tests
 
@@ -87,6 +100,8 @@ Run headless checks from the project folder:
 
 ```
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_player_controller.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_flashlight.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_statue_visibility.gd
 ```
 
 Run without `--headless` to also test mouse look.
