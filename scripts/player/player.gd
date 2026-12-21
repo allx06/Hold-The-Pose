@@ -44,6 +44,7 @@ var _current_height := 1.7
 @onready var _camera: Camera3D = $Head/Camera3D
 @onready var _interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 @onready var _ceiling_check: ShapeCast3D = $CeilingCheck
+@onready var _flashlight: Flashlight = $Head/Camera3D/Flashlight
 
 
 func _ready() -> void:
@@ -150,3 +151,7 @@ func try_interact() -> bool:
 
 func get_camera() -> Camera3D:
 	return _camera
+
+
+func get_flashlight() -> Flashlight:
+	return _flashlight
