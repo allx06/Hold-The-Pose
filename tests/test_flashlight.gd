@@ -14,6 +14,7 @@ func _frames(n: int) -> void:
 		await physics_frame
 
 func _initialize() -> void:
+	create_timer(60.0).timeout.connect(func() -> void: print("TIMEOUT"); quit(2))
 	_run.call_deferred()
 
 func _press(action: String) -> void:
@@ -25,6 +26,13 @@ func _press(action: String) -> void:
 	r.action = action
 	Input.parse_input_event(r)
 
+func _min_energy(light: Flashlight, frames: int) -> float:
+	var low := light.light_energy
+	for i in frames:
+		await process_frame
+		low = minf(low, light.light_energy)
+	return low
+
 func _run() -> void:
 	var level: Node = load("res://levels/test_player.tscn").instantiate()
 	root.add_child(level)
@@ -34,6 +42,8 @@ func _run() -> void:
 	await _frames(20)
 
 	_check(light != null and light.is_on and light.visible, "flashlight starts on")
+	_check(is_equal_approx(light.spot_angle, 35.0) and is_equal_approx(light.spot_range, 12.0), "35 degree cone, 12 m range")
+	_check(not ("charge" in light) and not ("use_battery" in light), "no battery")
 	_press("flashlight")
 	await _frames(3)
 	_check(not light.is_on and not light.visible, "F turns it off")
@@ -41,15 +51,13 @@ func _run() -> void:
 	await _frames(3)
 	_check(light.is_on and light.visible, "F turns it on again")
 
-	# Beam test. Player at z=6 looking toward -z.
 	var eye := light.global_position
-	_check(light.illuminates(eye + Vector3(0, 0, -5)), "lights a point 5 m straight ahead")
-	_check(light.illuminates(eye + Vector3(1.0, 0, -5)), "lights a point slightly off-center")
-	_check(not light.illuminates(eye + Vector3(4, 0, -5)), "does not light a point outside the cone")
-	_check(not light.illuminates(eye + Vector3(0, 0, 5)), "does not light a point behind the player")
-	_check(not light.illuminates(eye + Vector3(0, 0, -light.spot_range - 1)), "does not light past its range")
+	_check(light.illuminates(eye + Vector3(0, 0, -5)), "lights a point 5 m ahead")
+	_check(light.illuminates(eye + Vector3(3.0, 0, -5)), "lights a point 31 degrees off-center")
+	_check(not light.illuminates(eye + Vector3(5, 0, -5)), "does not light a point 45 degrees off-center")
+	_check(not light.illuminates(eye + Vector3(0, 0, 5)), "does not light a point behind")
+	_check(not light.illuminates(eye + Vector3(0, 0, -12.5)), "does not light past 12 m")
 
-	# A wall in the way blocks the beam.
 	var wall := StaticBody3D.new()
 	wall.collision_layer = 4
 	var shape := CollisionShape3D.new()
@@ -63,44 +71,26 @@ func _run() -> void:
 	_check(not light.illuminates(eye + Vector3(0, 0, -5)), "a wall blocks the beam")
 	wall.queue_free()
 	await _frames(3)
-
 	light.set_on(false)
 	_check(not light.illuminates(eye + Vector3(0, 0, -5)), "lights nothing when off")
 	light.set_on(true)
 
-	# Flicker: none with no statue nearby, dips when a statue is close.
+	# Flicker only near statues (4 m) or when scripted.
 	var base := light.light_energy
-	var min_far := base
-	for i in 120:
-		await process_frame
-		min_far = minf(min_far, light.light_energy)
-	_check(is_equal_approx(min_far, base), "steady with no statue nearby")
-	var fake_statue := Node3D.new()
-	fake_statue.add_to_group("statue")
-	level.add_child(fake_statue)
-	fake_statue.global_position = eye + Vector3(0, 0, -1.5)
-	var min_near := base
-	for i in 180:
-		await process_frame
-		min_near = minf(min_near, light.light_energy)
-	_check(min_near < base * 0.7, "flickers with a statue 1.5 m away (dipped to %.0f%%)" % (100.0 * min_near / base))
-	fake_statue.queue_free()
-
-	# Battery (off by default).
-	_check(not light.use_battery, "battery is off by default")
-	light.use_battery = true
-	light.battery_seconds = 0.5
-	light.recharge_seconds = 0.0 # No recharge while checking the drain.
-	light.charge = 1.0
-	light.set_on(true)
-	await create_timer(0.8).timeout
-	_check(not light.is_on and light.charge == 0.0, "turns off when the battery runs out")
-	light.set_on(true)
-	_check(not light.is_on, "cannot turn on with an empty battery")
-	light.recharge_seconds = 0.5
-	await create_timer(0.6).timeout
-	light.set_on(true)
-	_check(light.is_on, "turns on again after recharging (charge %.2f)" % light.charge)
+	_check(is_equal_approx(await _min_energy(light, 120), base), "steady with no statue nearby")
+	var fake := Node3D.new()
+	fake.add_to_group("statue")
+	level.add_child(fake)
+	fake.global_position = eye + Vector3(0, 0, -6)
+	_check(is_equal_approx(await _min_energy(light, 120), base), "steady with a statue 6 m away")
+	fake.global_position = eye + Vector3(0, 0, -1.5)
+	var near := await _min_energy(light, 180)
+	_check(near < base * 0.7, "flickers with a statue 1.5 m away (dipped to %.0f%%)" % (100.0 * near / base))
+	fake.queue_free()
+	await _frames(30)
+	light.flicker_burst(1.5)
+	var burst := await _min_energy(light, 60)
+	_check(burst < base * 0.7, "scripted flicker burst works with no statue near")
 
 	print("\n%s: %d failure(s)" % ["OK" if _failures == 0 else "FAILED", _failures])
 	quit(1 if _failures > 0 else 0)

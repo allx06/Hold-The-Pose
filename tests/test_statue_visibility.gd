@@ -1,10 +1,11 @@
 extends SceneTree
-## Headless check for Phase 1.3. Run:
+## Headless check for Phase 1.3 (what counts as "seen"). Run:
 ## Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_statue_visibility.gd
 
 var _failures := 0
 var player: Player
 var statue: Statue
+var statue2: Statue
 var light: Flashlight
 
 func _check(ok: bool, what: String) -> void:
@@ -17,9 +18,9 @@ func _frames(n: int) -> void:
 		await physics_frame
 
 func _initialize() -> void:
+	create_timer(60.0).timeout.connect(func() -> void: print("TIMEOUT"); quit(2))
 	_run.call_deferred()
 
-## Puts the player at `pos` looking horizontally at `target`, then turns `extra_yaw_deg` more.
 func _place(pos: Vector3, target: Vector3, extra_yaw_deg := 0.0) -> void:
 	player.global_position = pos
 	player.velocity = Vector3.ZERO
@@ -27,71 +28,96 @@ func _place(pos: Vector3, target: Vector3, extra_yaw_deg := 0.0) -> void:
 	player.rotation.y = atan2(-d.x, -d.z) + deg_to_rad(extra_yaw_deg)
 	player.get_node("Head").rotation.x = 0.0
 
-func _state() -> String:
-	return "seen=%s lit=%s frozen=%s" % [statue.is_seen, statue.is_lit, statue.is_frozen]
+## Updates both statues' visibility once the physics state has caught up.
+func _refresh() -> void:
+	await _frames(3)
+	statue.update_visibility()
+	statue2.update_visibility()
 
-func _expect(seen: bool, lit: bool, frozen: bool, what: String) -> void:
-	await _frames(6)
-	_check(statue.is_seen == seen and statue.is_lit == lit and statue.is_frozen == frozen, "%s (%s)" % [what, _state()])
+func _expect(s: Statue, seen: bool, what: String) -> void:
+	_check(s.is_seen == seen, "%s (seen=%s visible=%s lit=%s)" % [what, s.is_seen, s.is_visible_to_player, s.is_lit])
 
 func _run() -> void:
 	var level: Node = load("res://levels/test_statue.tscn").instantiate()
 	root.add_child(level)
 	player = level.get_node("Player")
 	statue = level.get_node("Statue")
+	statue2 = level.get_node("Statue2")
+	for s in [statue, statue2]:
+		s.set_physics_process(false) # Only visibility is tested here; nothing moves.
 	light = player.get_flashlight()
 	var zone: LightZone = level.get_node("Lamp/LightZone")
-	statue.active = false # 1.3 only checks visibility; keep the statue in place.
-	await _frames(20)
+	await _frames(10)
+	statue2.global_position = Vector3(8, 0, 8)
 
-	# Open floor: statue 9 m ahead.
+	_check(statue.get_node("SightPoints").get_child_count() == 3, "three sight points (head, chest, feet)")
+
 	statue.global_position = Vector3(0, 0, -4)
-	light.set_on(true)
 	_place(Vector3(0, 0, 5), statue.global_position)
-	await _expect(true, true, true, "watched in the flashlight beam -> frozen")
-	var frozen_events: Array[bool] = []
-	statue.frozen_changed.connect(func(f: bool) -> void: frozen_events.append(f))
+	await _refresh()
+	_expect(statue, true, "in view and in the flashlight beam -> seen")
 
 	light.set_on(false)
-	await _expect(true, false, false, "flashlight off -> seen but dark, free to move")
+	await _refresh()
+	_check(statue.is_visible_to_player and not statue.is_seen, "flashlight off -> visible but dark, not seen")
 	light.set_on(true)
-	await _expect(true, true, true, "flashlight back on -> frozen again")
-	_check(frozen_events == [false, true], "frozen_changed fires on each change %s" % [frozen_events])
 
 	_place(Vector3(0, 0, 5), statue.global_position, 180.0)
-	await _expect(false, false, false, "looking away -> free to move")
+	await _refresh()
+	_expect(statue, false, "looking away -> not seen")
 
-	_place(Vector3(0, 0, 5), statue.global_position, 31.0)
-	await _expect(true, false, false, "at the edge of view, outside the beam -> seen but not lit")
-
-	_place(Vector3(0, 0, 9), Vector3(0, 0, -9))
-	statue.global_position = Vector3(0, 0, -9)
-	await _expect(true, false, false, "18 m away, past the beam's 14 m range -> not lit")
-
-	# Fully hidden behind the pillar (x=-3, z=0, 3 m tall).
+	# Behind the pillar (x=-3, z=0).
 	statue.global_position = Vector3(-3, 0, -3)
 	_place(Vector3(-3, 0, 4), statue.global_position)
-	await _expect(false, false, false, "behind the pillar -> not seen, free to move")
+	await _refresh()
+	_expect(statue, false, "behind the pillar -> not seen")
 
-	# Low wall (1.1 m) hides the legs but not the upper body.
+	# Low wall (1.1 m) hides the feet but not head and chest.
 	statue.global_position = Vector3(4, 0, -3)
 	_place(Vector3(4, 0, 3), statue.global_position)
-	await _expect(true, true, true, "legs behind the low wall, upper body watched and lit -> frozen")
+	await _refresh()
+	_expect(statue, true, "feet behind the low wall, chest and head visible -> seen")
 
-	# Lamp light zone at (-6, -6).
+	# Under the lamp, flashlight off.
 	light.set_on(false)
 	statue.global_position = Vector3(-6, 0, -6)
 	_place(Vector3(-6, 0, 2), statue.global_position)
-	await _expect(true, true, true, "standing under the lamp, flashlight off, watched -> frozen")
-
-	_place(Vector3(-6, 0, 2), statue.global_position, 180.0)
-	await _expect(false, true, false, "under the lamp but player looks away -> free to move")
-
-	_place(Vector3(-6, 0, 2), statue.global_position)
+	await _refresh()
+	_expect(statue, true, "under the lamp, flashlight off -> seen")
 	zone.enabled = false
-	await _expect(true, false, false, "lamp switched off -> dark, free to move")
-	_check(not level.get_node("Lamp/Light").visible, "switching the zone off also turns its light off")
+	await _refresh()
+	_expect(statue, false, "lamp switched off -> not seen")
 	zone.enabled = true
+
+	# Central 80% of the screen: turn until the statue sits at the screen edge (still lit by the lamp).
+	var camera := player.get_camera()
+	var width := camera.get_viewport().get_visible_rect().size.x
+	var chest := statue.get_node("SightPoints/Chest") as Node3D
+	var found := false
+	for step in 240:
+		_place(Vector3(-6, 0, 2), statue.global_position, (step / 2) * 0.5 * (1 if step % 2 == 0 else -1))
+		await _frames(1)
+		if camera.is_position_in_frustum(chest.global_position):
+			var fx := camera.unproject_position(chest.global_position).x / width
+			if fx < 0.07 or fx > 0.93:
+				found = true
+				break
+	await _refresh()
+	_check(found, "found a view with the statue at the screen edge")
+	_check(statue.is_lit and not statue.is_seen, "at the screen edge (outside the central 80%) -> not seen")
+	light.set_on(true)
+
+	# The two-statue bug: overlapping statues must both count as seen.
+	statue.global_position = Vector3(0, 0, -4)
+	statue2.global_position = Vector3(0, 0, -4)
+	_place(Vector3(0, 0, 5), statue.global_position)
+	await _refresh()
+	_check(statue.is_seen and statue2.is_seen, "two overlapping statues are both seen")
+
+	# A statue in front never hides the one behind it.
+	statue2.global_position = Vector3(0, 0, -1)
+	await _refresh()
+	_check(statue.is_seen and statue2.is_seen, "a statue in front does not hide the one behind it")
 
 	print("\n%s: %d failure(s)" % ["OK" if _failures == 0 else "FAILED", _failures])
 	quit(1 if _failures > 0 else 0)

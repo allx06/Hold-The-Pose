@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="StatueTuning" format=3]
+
+[ext_resource type="Script" path="res://scripts/statue/statue_tuning.gd" id="1_cnqnu"]
+
+[resource]
+script = ExtResource("1_cnqnu")
+unseen_speed = 3.0
+catch_up_speed = 3.6
+glance_needed = 0.4
+glance_lock = 1.5
+max_hunters = 3
+touches_before_restart = 1
+camera_shots = 2

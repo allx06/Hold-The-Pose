@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless check for Phase 1.5 and the Phase 1 "Done when" gate. Run:
+## Headless check for Phase 1.5 (two-touch rule). Run:
 ## Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_touch_restart.gd
 
 var _failures := 0
@@ -25,14 +25,18 @@ func _face(player: Player, target: Vector3, extra_yaw_deg := 0.0) -> void:
 	player.rotation.y = atan2(-d.x, -d.z) + deg_to_rad(extra_yaw_deg)
 	player.get_node("Head").rotation.x = 0.0
 
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
 func _load_level() -> Node:
 	var level: Node = load("res://levels/test_statue.tscn").instantiate()
+	level.get_node("Statue2").start_awake = false
 	root.add_child(level)
 	current_scene = level
+	level.get_node("Statue2").global_position = Vector3(9, 0, 9)
 	await _frames(20)
 	return level
 
-## Waits until the scene has been reloaded (a new current_scene) or the time runs out.
 func _wait_for_reload(old: Node, max_seconds: float) -> Node:
 	for i in roundi(max_seconds * Engine.physics_ticks_per_second):
 		await physics_frame
@@ -40,6 +44,13 @@ func _wait_for_reload(old: Node, max_seconds: float) -> Node:
 			await _frames(10)
 			return current_scene
 	return null
+
+func _wait_touch(player: Player, statue: Statue, max_seconds: float) -> bool:
+	for i in roundi(max_seconds * Engine.physics_ticks_per_second):
+		await physics_frame
+		if statue.state == Statue.State.STUNNED or player.is_dead:
+			return true
+	return false
 
 func _run() -> void:
 	var game_state: Node = root.get_node("GameState")
@@ -49,62 +60,52 @@ func _run() -> void:
 	var level := await _load_level()
 	var player: Player = level.get_node("Player")
 	var statue: Statue = level.get_node("Statue")
-	var light := player.get_flashlight()
 	player.death_scare_seconds = 0.4
+	player.set_physics_process(true)
 
-	# Walking up to a frozen statue is safe.
-	light.set_on(true)
+	# A Locked statue right next to Mai is harmless.
 	statue.global_position = Vector3(0, 0, -4)
-	player.global_position = Vector3(0, 0, -2.6)
+	player.global_position = Vector3(0, 0, -3.3)
 	_face(player, statue.global_position)
+	await _seconds(0.6)
+	_check(statue.state == Statue.State.LOCKED, "watched statue is Locked")
 	await _seconds(1.0)
-	_check(statue.is_frozen and not player.is_dead, "touching a frozen statue does not kill")
+	_check(not player.is_dead and game_state.touch_count == 0, "standing next to a Locked statue is safe")
 
-	# Done-when, part 1: turning off the flashlight gets the player caught.
-	player.global_position = Vector3(0, 0, 5)
-	_face(player, statue.global_position)
-	await _seconds(1.0)
-	_check(statue.is_frozen, "watched in light: frozen")
-	var caught_by: Array = []
-	statue.caught_player.connect(func(p: Player) -> void: caught_by.append(p))
-	light.set_on(false)
-	for i in roundi(5.0 * Engine.physics_ticks_per_second):
-		await physics_frame
-		if player.is_dead:
-			break
-	_check(player.is_dead and caught_by.size() == 1, "flashlight off: the statue catches the player")
-	_check(level.find_child("DeathScare", true, false) != null, "death scare overlay plays")
-	var dead_at := player.global_position
-	Input.action_press("move_forward")
-	await _seconds(0.2)
-	Input.action_release("move_forward")
-	_check(player.global_position.distance_to(dead_at) < 0.01, "player cannot move while dead")
-
-	# Respawn: scene reloads, clue kept, death counted.
-	level = await _wait_for_reload(level, 3.0)
-	_check(level != null, "checkpoint reloads after the scare")
-	if level == null:
-		quit(1)
-		return
-	player = level.get_node("Player")
-	statue = level.get_node("Statue")
-	_check(not player.is_dead and player.global_position.distance_to(Vector3(0, 0, 5)) < 0.2, "player back at the spawn point")
-	_check(game_state.has_clue(&"sketchbook"), "clues are kept after death")
-	_check(game_state.deaths == 1, "death counted (%d)" % game_state.deaths)
-
-	# Done-when, part 2: looking away gets the player caught too.
-	player.death_scare_seconds = 0.4
-	player.reload_on_death = false
-	player.get_flashlight().set_on(true)
-	_face(player, statue.global_position)
-	await _seconds(1.0)
-	_check(statue.is_frozen, "after respawn: frozen again when watched in light")
+	# First touch: knockback about 3 m, cracked screen, statue stunned 4 s.
+	player.global_position = Vector3(0, 0, 0)
+	statue.global_position = Vector3(0, 0, -4)
 	_face(player, statue.global_position, 180.0)
-	for i in roundi(5.0 * Engine.physics_ticks_per_second):
-		await physics_frame
-		if player.is_dead:
-			break
-	_check(player.is_dead, "looking away: the statue catches the player")
+	_check(await _wait_touch(player, statue, 6.0), "unwatched statue reaches Mai")
+	var hit_at := player.global_position
+	_check(not player.is_dead and game_state.touch_count == 1, "first touch does not restart")
+	_check(statue.state == Statue.State.STUNNED, "the statue that touched is Stunned")
+	_check(player.is_cracked() and player.get_node("CrackOverlay").get_child(0).visible, "screen edges crack")
+	await _seconds(1.2)
+	var pushed := _flat(player.global_position, hit_at)
+	_check(pushed > 2.4 and pushed < 3.6, "knocked back about 3 m (%.2f m)" % pushed)
+	var stunned_at := statue.global_position
+	await _seconds(2.5)
+	_check(statue.state == Statue.State.STUNNED and _flat(statue.global_position, stunned_at) < 0.01, "stays Stunned and still")
+	await _seconds(0.5)
+	_check(statue.state == Statue.State.HUNTING, "stun ends after 4 s")
+
+	# Second touch within 30 s: death scare, then the room restarts with clues kept.
+	var died := [false]
+	player.died.connect(func(_by: Node3D) -> void: died[0] = true)
+	_check(await _wait_touch(player, statue, 8.0), "statue reaches Mai again")
+	_check(died[0] and player.is_dead, "second touch within 30 s -> death scare")
+	_check(level.find_child("DeathScare", true, false) != null, "death scare overlay plays")
+	var new_level := await _wait_for_reload(level, 3.0)
+	_check(new_level != null, "the room restarts")
+	_check(game_state.has_clue(&"sketchbook") and game_state.deaths == 1, "clues kept, death counted")
+	_check(game_state.touch_count == 0, "touch count cleared after the restart")
+
+	# A touch more than 30 s after the first counts as a first touch again.
+	game_state.clear_touches()
+	game_state.register_touch()
+	game_state._last_touch_msec -= 31000
+	_check(not game_state.register_touch(), "a touch 31 s later is a first touch again")
 
 	print("\n%s: %d failure(s)" % ["OK" if _failures == 0 else "FAILED", _failures])
 	quit(1 if _failures > 0 else 0)

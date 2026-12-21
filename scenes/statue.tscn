@@ -25,13 +25,16 @@ height = 0.7
 radius = 0.3
 height = 1.88
 
-[sub_resource type="CylinderShape3D" id="Shape_touch"]
-height = 1.8
-radius = 0.6
+[sub_resource type="StandardMaterial3D" id="Mat_dust"]
+albedo_color = Color(0.9, 0.88, 0.82, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_dust"]
+material = SubResource("Mat_dust")
+size = Vector3(0.025, 0.025, 0.025)
 
 [node name="Statue" type="CharacterBody3D" groups=["statue"]]
 collision_layer = 2
-collision_mask = 4
+collision_mask = 6
 script = ExtResource("1_statue")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
@@ -103,36 +106,41 @@ path_desired_distance = 1.0
 target_desired_distance = 1.0
 path_max_distance = 2.0
 height = 1.9
-radius = 0.35
-
-[node name="TouchArea" type="Area3D" parent="."]
-collision_layer = 0
-collision_mask = 1
-monitorable = false
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="TouchArea"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("Shape_touch")
+radius = 0.6
+avoidance_enabled = false
 
 [node name="SightPoints" type="Node3D" parent="."]
 
 [node name="Head" type="Marker3D" parent="SightPoints"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
 
-[node name="LeftShoulder" type="Marker3D" parent="SightPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 1.38, 0)
-
-[node name="RightShoulder" type="Marker3D" parent="SightPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 1.38, 0)
-
 [node name="Chest" type="Marker3D" parent="SightPoints"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
 
-[node name="Hips" type="Marker3D" parent="SightPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-
-[node name="Knees" type="Marker3D" parent="SightPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
-
 [node name="Feet" type="Marker3D" parent="SightPoints"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
+
+[node name="DebugLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
+billboard = 1
+no_depth_test = true
+font_size = 40
+outline_size = 8
+text = "Dormant"
+
+[node name="Dust" type="CPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+emitting = false
+amount = 24
+lifetime = 0.8
+mesh = SubResource("Mesh_dust")
+emission_shape = 1
+emission_sphere_radius = 0.45
+gravity = Vector3(0, -2.5, 0)
+
+[node name="Scrape" type="AudioStreamPlayer3D" parent="."]
+max_distance = 15.0
+
+[node name="Creak" type="AudioStreamPlayer3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+max_distance = 10.0
