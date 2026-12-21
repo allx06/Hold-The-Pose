@@ -11,6 +11,9 @@ extends Node3D
 
 const CLASSROOM := &"classroom"
 const FIRST_THREE: Array[StringName] = [&"sketchbook", &"class_photo", &"teachers_letter"]
+const STUDIO := &"studio"
+const PLASTER := &"plaster_room"
+const EASEL_SPOT := Vector3(8.1, 0, -12)
 
 @onready var player: Player = $Player
 @onready var front_door: LockedDoor = $FrontDoor
@@ -24,14 +27,29 @@ const FIRST_THREE: Array[StringName] = [&"sketchbook", &"class_photo", &"teacher
 @onready var plate_statue: Statue = $Statues/ClassroomPlate
 @onready var corner_statue: Statue = $Statues/ClassroomCorner
 @onready var classroom_entry: TriggerArea = $Triggers/ClassroomEntry
+@onready var studio_north: Statue = $Statues/StudioNorth
+@onready var studio_south: Statue = $Statues/StudioSouth
+@onready var doorway_statue: Statue = $Statues/DoorwayStatue
+@onready var easel_area: TriggerArea = $Triggers/EaselArea
+@onready var studio_exit: TriggerArea = $Triggers/StudioExit
+@onready var plaster_mirror_bound: Statue = $Statues/PlasterMirrorBound
+@onready var plaster_model: Statue = $Statues/PlasterModel
+@onready var plaster_entry: TriggerArea = $Triggers/PlasterEntry
+@onready var climb_start: TriggerArea = $Triggers/ClimbStart
 
 var _game_state: Node
+## The doorway moment (4.2): 0 = not armed, 1 = waiting for Mai to look away from the doorway,
+## 2 = the statue is out, 3 = done.
+var doorway_stage := 0
+var _doorway_layer := 0
 
 
 func _ready() -> void:
 	_game_state = get_node_or_null(^"/root/GameState")
 	var has_sketchbook := _has_clue(&"sketchbook")
 	Statue.set_room_cap(CLASSROOM, 2 if has_sketchbook else 1)
+	Statue.set_room_cap(STUDIO, 1)
+	Statue.set_room_cap(PLASTER, 2)
 
 	if _game_state and _game_state.has_checkpoint_spawn:
 		var spawn: Transform3D = _game_state.checkpoint_spawn
@@ -42,6 +60,14 @@ func _ready() -> void:
 
 	portrait.inspected.connect(_on_portrait_inspected)
 	classroom_entry.triggered.connect(_on_classroom_entered)
+	easel_area.triggered.connect(_on_easel_reached)
+	easel_area.one_shot = false
+	studio_exit.triggered.connect(_on_studio_left)
+	studio_exit.one_shot = false
+	plaster_entry.triggered.connect(_on_plaster_entered)
+	climb_start.triggered.connect(_on_climb_started)
+	_doorway_layer = doorway_statue.collision_layer
+	_hide_doorway_statue()
 	plate.pressed_changed.connect(_on_plate_changed)
 	if _game_state:
 		_game_state.clue_found.connect(_on_clue_found)
@@ -55,6 +81,11 @@ func _ready() -> void:
 	if _has_flag(&"story_started"):
 		classroom_door.open(true)
 		portrait.interact_prompt = "Look at the portrait"
+		_face_easel(studio_north)
+		_face_easel(studio_south)
+		if _has_flag(&"studio_tutorial_done"):
+			_show_doorway_statue()
+			doorway_stage = 3
 	if has_sketchbook or _has_flag(&"drawer_open"):
 		drawer.open(true)
 		for item in _drawer_items():
@@ -62,6 +93,10 @@ func _ready() -> void:
 	if has_sketchbook:
 		classroom_entry.enabled = false
 		_wake_classroom.call_deferred()
+	if _has_flag(&"plaster_climbed") and not _has_clue(&"class_photo"):
+		_wake_plaster.call_deferred(true)
+	elif _has_flag(&"plaster_entered") and not _has_clue(&"class_photo"):
+		_wake_plaster.call_deferred(false)
 	if _has_clue(&"class_photo"):
 		stair_gate.open(true)
 	if _has_all(FIRST_THREE):
@@ -79,6 +114,10 @@ func _on_portrait_inspected() -> void:
 	front_door.slam()
 	classroom_door.unlock()
 	portrait.interact_prompt = "Look at the portrait"
+	# While Mai draws, the two models behind the easel turn to face her.
+	_face_easel(studio_north)
+	_face_easel(studio_south)
+	doorway_stage = 1
 
 
 func _on_classroom_entered() -> void:
@@ -151,3 +190,88 @@ func _has_clue(id: StringName) -> bool:
 
 func _has_flag(flag: StringName) -> bool:
 	return _game_state != null and _game_state.has_flag(flag)
+
+
+# --- Main studio tutorial (4.2) ---------------------------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	if doorway_stage == 1 and not _player_sees(doorway_statue.global_position + Vector3(0, 1.2, 0)):
+		_doorway_appears()
+
+
+## Back at the easel after a restart in the middle of the tutorial: the doorway moment plays again.
+func _on_easel_reached() -> void:
+	if _has_flag(&"story_started") and doorway_stage == 0:
+		doorway_stage = 1
+
+
+func _doorway_appears() -> void:
+	doorway_stage = 2
+	_show_doorway_statue()
+	var face := player.global_position - doorway_statue.global_position
+	doorway_statue.rotation.y = atan2(-face.x, -face.z)
+	doorway_statue.wake()
+	if _game_state:
+		_game_state.say("Plaster scrapes behind you, by the door.", 3.0)
+		_game_state.say("Look at it. A glance makes it hold its pose for a few seconds.", 5.0)
+
+
+func _on_studio_left() -> void:
+	if doorway_stage != 2:
+		return
+	doorway_stage = 3
+	doorway_statue.sleep()
+	studio_north.sleep()
+	studio_south.sleep()
+	if _game_state:
+		_game_state.set_flag(&"studio_tutorial_done")
+		_game_state.say("It never follows past the hallway lamps.", 4.0)
+
+
+func _hide_doorway_statue() -> void:
+	doorway_statue.visible = false
+	doorway_statue.collision_layer = 0
+	doorway_statue.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _show_doorway_statue() -> void:
+	doorway_statue.visible = true
+	doorway_statue.collision_layer = _doorway_layer
+	doorway_statue.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+func _face_easel(statue: Statue) -> void:
+	var face := EASEL_SPOT - statue.global_position
+	statue.rotation.y = atan2(-face.x, -face.z)
+
+
+func _player_sees(point: Vector3) -> bool:
+	var cam := player.get_camera()
+	return cam != null and not cam.is_position_behind(point) and cam.is_position_in_frustum(point)
+
+
+# --- Plaster room (4.3) -------------------------------------------------------------------------------------
+
+## The practice model wakes when Mai walks in.
+func _on_plaster_entered() -> void:
+	if _has_clue(&"class_photo"):
+		return
+	if _game_state:
+		_game_state.set_flag(&"plaster_entered")
+	plaster_model.wake()
+
+
+## The mirror-bound statue wakes when Mai starts up the shelf ladder.
+func _on_climb_started() -> void:
+	if _has_clue(&"class_photo") or plaster_mirror_bound.is_awake():
+		return
+	if _game_state:
+		_game_state.set_flag(&"plaster_climbed")
+		_game_state.say("Behind the partition, plaster grinds on stone. Your own eyes won't hold that one.", 5.0)
+	plaster_mirror_bound.wake()
+
+
+func _wake_plaster(climbed: bool) -> void:
+	plaster_model.wake()
+	if climbed:
+		plaster_mirror_bound.wake()

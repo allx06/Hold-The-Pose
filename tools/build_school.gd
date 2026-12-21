@@ -189,7 +189,7 @@ func _build() -> void:
 	_solid(hall, "Pillar2", Vector3(0.6, 4.0, 0.6), Vector3(2.5, 2.0, -2.0), _mat("plaster", Color()))
 	_solid(hall, "BustPlinth", Vector3(0.6, 1.0, 0.6), Vector3(4.9, 0.5, 0.6), stone)
 
-	# --- Main studio: Ann's portrait on an easel in the middle, facing the door. Statues come in Phase 4.2.
+	# --- Main studio: Ann's portrait on an easel in the middle, facing the door (tutorial statues below).
 	var studio := Node3D.new()
 	studio.name = "StudioProps"
 	_add(nav, studio)
@@ -240,21 +240,48 @@ func _build() -> void:
 	plate.position = Vector3(-8.6, 0, -11.2)
 	_add(classroom, plate)
 
-	# --- Plaster room: shelves along the west wall. The mirror puzzle comes in Phase 4.3; for now the
-	# class photo sits on a table so the unlock order can be played.
+	# --- Plaster room (Phase 4.3). A rolling ladder plank in the south-west corner climbs to the top shelf along
+	# the west wall, where the class photo hangs in a frame; under the frame, chalk that only a photo shows.
+	# A mirror-bound statue waits behind a partition in the north-east corner and wakes when Mai starts to
+	# climb. Three mirrors stand on the floor, all facing away at first: turn them so one watches its route.
 	var plaster := Node3D.new()
 	plaster.name = "PlasterProps"
 	_add(nav, plaster)
-	_solid(plaster, "ShelvesWest", Vector3(1.0, 3.0, 8.0), Vector3(-11.0, 1.5, -23.5), wood)
-	_solid(plaster, "ShelvesNorth", Vector3(6.0, 2.2, 0.8), Vector3(-7.0, 1.1, -28.6), wood)
-	_solid(plaster, "WorkTable", Vector3(2.0, 0.85, 1.0), Vector3(-6.5, 0.425, -21.0), wood)
+	_solid(plaster, "TopShelf", Vector3(1.5, 2.4, 3.5), Vector3(-10.75, 1.2, -25.75), wood)
+	_ramp(plaster, "ShelfLadder", Vector3(-10.75, 0, -19.6), Vector3(-10.75, 2.4, -24.0), 1.2)
+	_solid(plaster, "ShelfRailing", Vector3(0.08, 0.9, 3.5), Vector3(-9.98, 2.85, -25.75), wood, WORLD, null, false)
+	_solid(plaster, "Partition", Vector3(3.1, 3.0, 0.2), Vector3(-3.45, 1.5, -26.6), _mat("plaster", Color()))
+	_solid(plaster, "WorkTable", Vector3(2.0, 0.85, 1.0), Vector3(-6.0, 0.425, -19.2), wood)
 	for i in 3:
-		_solid(plaster, "CastPlinth%d" % i, Vector3(0.6, 1.1, 0.6), Vector3(-4.0 - i * 2.0, 0.55, -26.0), stone)
-	_clue(root_node, "ClassPhoto", Vector3(-6.5, 0.9, -21.0), Vector3(0.35, 0.03, 0.28), Color(0.6, 0.58, 0.5), &"class_photo",
+		_solid(plaster, "CastPlinth%d" % i, Vector3(0.5, 1.1, 0.5), Vector3(-3.0, 0.55, -19.0 - i * 1.2), stone)
+	var frame_mat := _mat("frame", Color(0.2, 0.14, 0.09))
+	_mesh_box(plaster, "PhotoFrame", Vector3(0.05, 0.55, 0.7), Vector3(-11.47, 3.25, -26.2), frame_mat)
+	_clue(root_node, "ClassPhoto", Vector3(-11.42, 3.25, -26.2), Vector3(0.03, 0.45, 0.6), Color(0.6, 0.58, 0.5), &"class_photo",
 		"Take the photo", "Class photo",
 		"The whole art class on the studio steps. Everyone is looking at the camera except one girl at the edge, whose hands are folded over a sketchbook.",
 		"Nobody wrote her name on the back.",
-		"The class photo, from the plaster room. Ann is at the edge, hands on her sketchbook. (Ann's hands)")
+		"The class photo, from the top shelf in the plaster room. Ann is at the edge, hands on her sketchbook. (Ann's hands)")
+	var chalk: Label3D = load("res://scripts/interaction/photo_secret.gd").new()
+	chalk.name = "ChalkAnn"
+	chalk.text = "Ann"
+	chalk.font_size = 96
+	chalk.modulate = Color(0.95, 0.95, 0.9)
+	chalk.position = Vector3(-11.44, 2.78, -26.2)
+	chalk.rotation.y = PI / 2.0 # Written on the west wall, facing east.
+	chalk.set("reveal_flag", &"plaster_chalk")
+	chalk.set("reveal_message", "In the photo, under the frame, someone wrote in chalk: Ann.")
+	_add(root_node, chalk)
+	var mirrors := Node3D.new()
+	mirrors.name = "Mirrors"
+	_add(root_node, mirrors)
+	# Each faces a wall to start with (a mirror faces its local -Z).
+	for m in [["MirrorSouth", Vector3(-8.0, 0, -21.0), PI], ["MirrorCentre", Vector3(-6.5, 0, -23.5), -PI / 2.0],
+			["MirrorEast", Vector3(-3.6, 0, -22.6), PI]]:
+		var mirror: Node3D = load("res://scenes/mirror.tscn").instantiate()
+		mirror.name = m[0]
+		mirror.position = m[1]
+		mirror.rotation.y = m[2]
+		_add(mirrors, mirror)
 
 	# --- Sculpture hall (2nd floor): placeholder for Phase 4.4. The teacher's letter is on a pedestal.
 	var sculpture := Node3D.new()
@@ -317,7 +344,7 @@ func _build() -> void:
 	_threshold_at(thresholds, "BasementDoorway", Vector3(3.15, LOWER, -33.25), 0.0, "../../Lamps/BasementLandingLamp/Light")
 
 	# --- Statues: the tutorial bust in the hall and the classroom's two practice models.
-	# The studio (4.2), plaster room (4.3), sculpture hall (4.4) and basement (4.5) get theirs later.
+	# The sculpture hall (4.4) and basement (4.5) get theirs later.
 	var statue_scene: PackedScene = load("res://scenes/statue.tscn")
 	var statues := Node3D.new()
 	statues.name = "Statues"
@@ -325,7 +352,14 @@ func _build() -> void:
 	for data in [
 			["TutorialBust", Vector3(4.9, 1.0, 0.6), PI / 2.0, &"entrance_hall", 1, true],
 			["ClassroomPlate", Vector3(-8.6, 0, -11.2), -PI / 2.0, &"classroom", 0, false],
-			["ClassroomCorner", Vector3(-10.5, 0, -8.2), -2.4, &"classroom", 0, false]]:
+			["ClassroomCorner", Vector3(-10.5, 0, -8.2), -2.4, &"classroom", 0, false],
+			# Main studio (4.2): two models facing the wall behind the easel, and the one that appears in the doorway.
+			["StudioNorth", Vector3(11.2, 0, -9.8), -PI / 2.0, &"studio", 0, false],
+			["StudioSouth", Vector3(11.2, 0, -14.2), -PI / 2.0, &"studio", 0, false],
+			["DoorwayStatue", Vector3(3.2, 0, -10.4), PI / 2.0, &"studio", 0, false],
+			# Plaster room (4.3): the mirror-bound statue behind the partition, a practice model by the top shelf.
+			["PlasterMirrorBound", Vector3(-3.5, 0, -28.0), -PI / 2.0, &"plaster_room", 3, false],
+			["PlasterModel", Vector3(-9.5, 0, -28.3), 0.0, &"plaster_room", 0, false]]:
 		var s: Node3D = statue_scene.instantiate()
 		s.name = data[0]
 		s.position = data[1]
@@ -340,6 +374,10 @@ func _build() -> void:
 	triggers.name = "Triggers"
 	_add(root_node, triggers)
 	_area(triggers, "ClassroomEntry", "res://scripts/levels/trigger_area.gd", Vector3(-3.0, 1, -11), Vector3(1.2, 2.0, 3.0))
+	_area(triggers, "EaselArea", "res://scripts/levels/trigger_area.gd", Vector3(8.2, 1, -12), Vector3(2.0, 2.0, 3.0))
+	_area(triggers, "StudioExit", "res://scripts/levels/trigger_area.gd", Vector3(0.4, 1, -12), Vector3(1.4, 2.0, 2.4))
+	_area(triggers, "PlasterEntry", "res://scripts/levels/trigger_area.gd", Vector3(-3.0, 1, -23.5), Vector3(1.2, 2.0, 3.0))
+	_area(triggers, "ClimbStart", "res://scripts/levels/trigger_area.gd", Vector3(-10.75, 1, -20.3), Vector3(1.4, 2.0, 1.2))
 	var checkpoints := Node3D.new()
 	checkpoints.name = "Checkpoints"
 	_add(root_node, checkpoints)

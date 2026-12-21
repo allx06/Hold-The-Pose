@@ -144,6 +144,8 @@ Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/tes
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_journal.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_difficulty.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_school_layout.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_studio_tutorial.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_plaster_room.gd
 ```
 
 Run without `--headless` to also test mouse look. `test_phase1_done_when.gd` simulates six minutes of play with
@@ -235,6 +237,19 @@ Unlock order:
 `LockedDoor.open_flag` stores a flag when a door opens, and the door starts open after a restart if the flag is set.
 `PhotoSecret` (a `Label3D` on the photo-only layer) is revealed when a photo catches it.
 
-Still placeholders, filled in by later subphases: the studio's tutorial statues (4.2), the plaster room's mirror
-puzzle (4.3; the class photo sits on a table for now), the sculpture hall's tall figures and balcony route (4.4; the
-letter sits on a pedestal), and the basement's fuse puzzle and sign-in sheet (4.5).
+Main studio, first visit (4.2): while Mai draws, the two Dormant models behind the easel (`StudioNorth`,
+`StudioSouth`) turn to face her. As soon as she looks away from the door, `DoorwayStatue` appears beside it, awake,
+with a hint that a glance holds it. Once she is out in the hallway (`Triggers/StudioExit`) the studio statues go back
+to Dormant and the `studio_tutorial_done` flag is set. If she restarts before that, the moment replays when she
+returns to the easel (`Triggers/EaselArea`).
+
+Plaster room (4.3): the practice model wakes when Mai walks in (`Triggers/PlasterEntry`). The class photo hangs above
+the top shelf on the west wall, reached by the shelf ladder in the south-west corner. Statues cannot climb onto the
+top shelf (too little headroom for their navmesh), so the danger is the climb and the way down. Starting up the ladder
+(`Triggers/ClimbStart`) wakes the mirror-bound statue behind the partition; unwatched, it crosses the room and waits
+at the foot of the ladder. Turning any of the three `Mirrors` toward its route pins it there for as long as the mirror
+watches. The camera flash (6 s) is the way out if she climbed without setting a mirror. A photo of the wall under the
+frame reveals "Ann" in chalk (`ChalkAnn`, a `PhotoSecret`, flag `plaster_chalk`).
+
+Still placeholders: the sculpture hall's tall figures and balcony route (4.4; the letter sits on a pedestal), and the
+basement's fuse puzzle and sign-in sheet (4.5).
