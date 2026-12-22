@@ -38,7 +38,11 @@ const KIND_HEIGHT := { Kind.PRACTICE: 1.7, Kind.BUST: 1.0, Kind.TALL: 2.6, Kind.
 
 ## Per-room hunter caps set by level scripts (room_id -> cap). The tuning's max_hunters is the upper limit.
 static var room_caps: Dictionary = {}
+## True while Mai's eyes are on the canvas in the drawing finale (Phase 5.2): nothing counts as seen.
+static var eyes_on_canvas := false
 
+## Multiplies the unseen speed (the finale slows the models as the portrait comes alive).
+var speed_scale := 1.0
 var state: State = State.DORMANT
 var is_seen := false ## Seen this frame (in view, unblocked and lit).
 var is_visible_to_player := false ## In view and unblocked, lit or not.
@@ -202,6 +206,9 @@ func update_visibility() -> void:
 				seen = true
 	if kind == Kind.MIRROR_BOUND:
 		seen = _seen_in_mirror(player)
+	if eyes_on_canvas:
+		seen = false
+		visible_any = false
 	is_seen = seen
 	is_visible_to_player = visible_any
 	is_lit = lit_any
@@ -297,6 +304,7 @@ func _take_step() -> void:
 	var distance := to_player.length()
 	var bonus := _t.tall_speed_bonus if kind == Kind.TALL else 0.0
 	var speed := (_t.catch_up_speed if distance > _t.catch_up_distance else _t.unseen_speed) + bonus
+	speed *= speed_scale
 	var step_length := speed * _t.stalk_step_interval
 
 	_agent.target_position = player.global_position

@@ -87,6 +87,8 @@ func _ready() -> void:
 	fuse_box.powered.connect(_on_basement_powered)
 	_doorway_layer = doorway_statue.collision_layer
 	_hide_doorway_statue()
+	_hide_finale_statues()
+	Statue.eyes_on_canvas = false
 	plate.pressed_changed.connect(_on_plate_changed)
 	if _game_state:
 		_game_state.clue_found.connect(_on_clue_found)
@@ -128,6 +130,8 @@ func _ready() -> void:
 		_wake_basement.call_deferred()
 	if _has_all(ALL_FOUR):
 		portrait.interact_prompt = "Finish the portrait"
+	if _has_flag(&"finale_started"):
+		_start_finale.call_deferred()
 	if _has_all(FIRST_THREE):
 		basement_door.open(true)
 
@@ -142,6 +146,7 @@ func _on_portrait_inspected() -> void:
 		_game_state.set_flag(&"story_started")
 		_game_state.say("You add a few careful lines to the unfinished face.")
 		_game_state.say("Far away, the front door slams shut.")
+		_game_state.say("The pencil marks glow faintly. They want me to finish it. But I don't know who she is.", 5.0)
 	front_door.locked = true
 	front_door.slam()
 	classroom_door.unlock()
@@ -349,6 +354,12 @@ func _on_basement_entered() -> void:
 
 func _on_basement_left() -> void:
 	player.get_flashlight().set_dead(false)
+	if _has_clue(&"sign_in_sheet") and _game_state and not _has_flag(&"thought_eighth_name"):
+		_game_state.set_flag(&"thought_eighth_name")
+		_game_state.say("Seven names on the plaque upstairs. There should be eight.", 5.0)
+		var memorial := get_node_or_null(^"Memorial")
+		if memorial:
+			memorial.set("thought", "There should be eight.")
 
 
 func _wake_basement() -> void:
@@ -372,11 +383,277 @@ func _set_basement_lights(on: bool) -> void:
 		_set_reachable(sign_in_sheet, on)
 
 
-# --- Main studio, finale setup (4.6) ------------------------------------------------------------------------
+# --- Main studio finale (4.6, 5.2, 5.3) ---------------------------------------------------------------------
 
-## With the eyes, hands, face and signature all found, the easel is ready for the drawing finale (Phase 5).
+const PART_FLAGS: Array[StringName] = [&"portrait_eyes", &"portrait_hands", &"portrait_face"]
+const PART_THOUGHTS := ["There you are.", "Hands that never stopped drawing.", "Ann. I see you."]
+## The models' speed as the portrait comes alive: before any part, after eyes, after hands, after face.
+const FINALE_SPEEDS := [0.55, 0.45, 0.38, 0.3]
+## Seconds of quiet at the easel before the models start to move.
+const FINALE_GRACE := 3.0
+const FINALE_STATUES := [^"Statues/FinaleNW", ^"Statues/FinaleSW", ^"Statues/FinaleNE", ^"Statues/FinaleSE"]
+const PORTRAIT_LOOK := Vector3(9.0, 1.55, -12.0)
+
+var drawing: DrawingMinigame
+var finale_running := false
+var ending := "" ## "", "seen" or "lifeless"
+
+
+func _finale_statues() -> Array[Statue]:
+	var out: Array[Statue] = []
+	for p in FINALE_STATUES:
+		var s := get_node_or_null(p) as Statue
+		if s:
+			out.append(s)
+	return out
+
+
+func _hide_finale_statues() -> void:
+	for s in _finale_statues():
+		s.visible = false
+		s.collision_layer = 0
+		s.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _parts_done() -> int:
+	var n := 0
+	for f in PART_FLAGS:
+		if _has_flag(f):
+			n += 1
+	return n
+
+
+## With the eyes, hands, face and signature all found, Mai sits at the easel to finish Ann's portrait.
+## Four models circle the easel; she draws with her eyes on the canvas and looks up to hold them.
 func _start_finale() -> void:
+	if finale_running or ending != "":
+		return
+	finale_running = true
 	if _game_state:
 		_game_state.set_flag(&"finale_ready")
-	get_tree().call_group(&"hud", &"show_end_panel",
-		"Ann's portrait is ready to finish.\n(The drawing finale comes in Phase 5.)")
+		_game_state.set_flag(&"finale_started")
+	# The tutorial statues give way to the four finale models.
+	for s in [studio_north, studio_south, doorway_statue]:
+		s.visible = false
+		s.collision_layer = 0
+		s.process_mode = Node.PROCESS_MODE_DISABLED
+	Statue.set_room_cap(STUDIO, 4)
+	_light_studio()
+	for s in _finale_statues():
+		s.visible = true
+		s.collision_layer = 2
+		s.process_mode = Node.PROCESS_MODE_INHERIT
+	_wake_finale_later()
+	_apply_portrait_progress()
+	# Mai at the easel, eyes on the canvas.
+	player.global_position = EASEL_SPOT
+	player.velocity = Vector3.ZERO
+	_face_portrait()
+	player.set_physics_process(false)
+	player.set_process_unhandled_input(false)
+	Statue.eyes_on_canvas = true
+	drawing = DrawingMinigame.new()
+	drawing.name = "Drawing"
+	add_child(drawing)
+	drawing.start_at(_parts_done())
+	drawing.part_finished.connect(_on_part_finished)
+	drawing.look_up_changed.connect(_on_look_up_changed)
+	drawing.signed.connect(_on_signed)
+	if _game_state and _parts_done() == 0:
+		_game_state.say("Four of them. Draw, and look up when you hear them.", 4.0)
+
+
+func _face_portrait() -> void:
+	var cam := player.get_camera()
+	var d := PORTRAIT_LOOK - cam.global_position
+	player.rotation.y = atan2(-d.x, -d.z)
+	player.get_node(^"Head").rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+
+
+func _on_look_up_changed(up: bool) -> void:
+	Statue.eyes_on_canvas = not up
+	player.set_process_unhandled_input(up)
+	if not up:
+		_face_portrait()
+
+
+func _on_part_finished(index: int) -> void:
+	if _game_state:
+		_game_state.set_flag(PART_FLAGS[index])
+		_game_state.say(PART_THOUGHTS[index], 3.0)
+	var audio := get_node_or_null(^"/root/AudioManager")
+	if audio:
+		audio.play_sfx(PlaceholderSfx.get_sound(&"chime"), -4.0)
+	_apply_portrait_progress()
+
+
+## The portrait warms up with every part, and the models slow down.
+func _apply_portrait_progress() -> void:
+	var done := _parts_done()
+	for s in _finale_statues():
+		s.speed_scale = FINALE_SPEEDS[done]
+	var mesh := portrait.get_node_or_null(^"Mesh") as MeshInstance3D
+	if mesh == null:
+		for c in portrait.get_children():
+			if c is MeshInstance3D:
+				mesh = c
+	if mesh:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.82, 0.78, 0.66).lerp(Color(0.95, 0.72, 0.55), done / 3.0)
+		m.emission_enabled = done > 0
+		m.emission = Color(1.0, 0.75, 0.5)
+		m.emission_energy_multiplier = 0.15 * done
+		mesh.material_override = m
+	var label := portrait.get_node_or_null(^"Drawn") as Label3D
+	if label == null and done > 0:
+		label = Label3D.new()
+		label.name = "Drawn"
+		label.position = Vector3(-0.05, 0.0, 0.0)
+		label.rotation.y = -PI / 2.0
+		label.pixel_size = 0.004
+		label.font_size = 32
+		label.modulate = Color(0.12, 0.08, 0.06)
+		portrait.add_child(label)
+	if label:
+		label.text = ["", "o   o", "o   o\n\n~~", "o   o\n  ^\n ~~"][done]
+
+
+func _on_signed(signed_name: String) -> void:
+	finale_running = false
+	Statue.eyes_on_canvas = false
+	if drawing:
+		drawing.queue_free()
+		drawing = null
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if signed_name == "Ann":
+		_ending_seen()
+	else:
+		_ending_lifeless()
+
+
+## Main ending: the statues stop, turn and lower their heads toward the portrait; the scraping stops; the
+## front door opens to morning light; last shot on the memorial, with an eighth name in pencil.
+func _ending_seen() -> void:
+	ending = "seen"
+	if _game_state:
+		_game_state.set_flag(&"ending_seen")
+		_game_state.say("You write her name. Ann.", 3.0)
+	for s in get_tree().get_nodes_in_group(&"statue"):
+		if s is Statue and s.visible:
+			s.sleep()
+			s._update_label()
+			s.process_mode = Node.PROCESS_MODE_DISABLED
+			var to: Vector3 = PORTRAIT_LOOK - s.global_position
+			var tween := s.create_tween()
+			tween.tween_property(s, "rotation:y", atan2(-to.x, -to.z), 1.5)
+			tween.tween_property(s, "rotation:x", -0.25, 1.0)
+	_morning_light()
+	front_door.open()
+	var memorial := get_node_or_null(^"Memorial") as Node3D
+	if memorial:
+		var pencil := Label3D.new()
+		pencil.name = "EighthName"
+		pencil.text = "Ann"
+		pencil.font_size = 22
+		pencil.pixel_size = 0.0022
+		pencil.modulate = Color(0.25, 0.25, 0.27)
+		pencil.position = Vector3(0, -0.29, 0.036)
+		memorial.add_child(pencil)
+		memorial.set("thought", "Eight names.")
+	await get_tree().create_timer(4.0).timeout
+	if not is_inside_tree():
+		return
+	# Final shot: the plaque.
+	player.global_position = Vector3(3.5, 0, -2.9)
+	var cam := player.get_camera()
+	var d := Vector3(3.5, 1.65, -4.6) - cam.global_position
+	player.rotation.y = atan2(-d.x, -d.z)
+	player.get_node(^"Head").rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+	await get_tree().create_timer(4.0).timeout
+	if is_inside_tree():
+		add_child(EndingSequence.new(true))
+
+
+## Alternate ending: the door opens, but a new statue with Mai's face stands at the easel.
+func _ending_lifeless() -> void:
+	ending = "lifeless"
+	if _game_state:
+		_game_state.set_flag(&"ending_lifeless")
+		_game_state.say("You sign your own name. Mai Santos.", 3.0)
+	for s in get_tree().get_nodes_in_group(&"statue"):
+		if s is Statue:
+			s.sleep()
+			s._update_label()
+			s.process_mode = Node.PROCESS_MODE_DISABLED
+	front_door.open()
+	await get_tree().create_timer(3.0).timeout
+	if not is_inside_tree():
+		return
+	# She steps back toward the door and looks back at the easel.
+	player.global_position = Vector3(4.0, 0, -12.0)
+	var statue: Node3D = load("res://scenes/statue.tscn").instantiate()
+	statue.name = "MaiStatue"
+	statue.set("start_awake", false)
+	statue.set("show_debug_label", false)
+	add_child(statue)
+	statue.global_position = EASEL_SPOT
+	statue.rotation.y = PI / 2.0 # Facing the canvas, pencil raised.
+	statue.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam := player.get_camera()
+	var d := EASEL_SPOT + Vector3(0, 1.5, 0) - cam.global_position
+	player.rotation.y = atan2(-d.x, -d.z)
+	player.get_node(^"Head").rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+	if _game_state:
+		_game_state.say("A new statue at the easel, holding a pencil. It has your face.", 4.0)
+	await get_tree().create_timer(4.5).timeout
+	if is_inside_tree():
+		add_child(EndingSequence.new(false))
+
+
+func _morning_light() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.name = "MorningLight"
+	sun.light_color = Color(1.0, 0.88, 0.7)
+	sun.light_energy = 0.0
+	sun.rotation = Vector3(-0.5, PI * 0.15, 0)
+	add_child(sun)
+	sun.create_tween().tween_property(sun, "light_energy", 1.4, 3.0)
+	var env := get_node_or_null(^"WorldEnvironment") as WorldEnvironment
+	if env and env.environment:
+		var e := env.environment
+		var tween := create_tween()
+		tween.tween_property(e, "ambient_light_energy", maxf(e.ambient_light_energy, 1.2), 3.0)
+
+
+## As she starts to draw, the old studio lamps stutter on: the whole room is a light zone, so a look up
+## holds every model in view (not just the ones in the flashlight cone).
+func _light_studio() -> void:
+	if get_node_or_null(^"FinaleLight"):
+		return
+	var lamp := OmniLight3D.new()
+	lamp.name = "FinaleLight"
+	lamp.position = Vector3(7.7, 3.2, -12.0)
+	lamp.omni_range = 9.0
+	lamp.light_color = Color(1.0, 0.85, 0.65)
+	lamp.light_energy = 1.3
+	add_child(lamp)
+	var zone := LightZone.new()
+	zone.name = "FinaleLightZone"
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(11.6, 3.0, 10.0)
+	shape.shape = box
+	zone.add_child(shape)
+	zone.position = Vector3(7.7, 1.5, -12.0)
+	zone.light_path = NodePath("../FinaleLight")
+	add_child(zone)
+
+
+func _wake_finale_later() -> void:
+	await get_tree().create_timer(FINALE_GRACE).timeout
+	if not is_inside_tree() or not finale_running:
+		return
+	for s in _finale_statues():
+		s.wake()
+	if _game_state:
+		_game_state.say("Plaster scrapes on the floorboards, all around you.", 3.0)

@@ -57,6 +57,17 @@ static func _make(sound: StringName) -> AudioStreamWAV:
 					samples = part
 				else:
 					_mix(samples, part)
+		&"rain": # Steady rain (loops in the prologue).
+			samples = _noise(rng, 2.0, 0.55, func(_t: float) -> float: return 0.35)
+		&"pencil": # A pencil stroke.
+			samples = _noise(rng, 0.18, 0.1, func(t: float) -> float: return 0.25 * sin(PI * t / 0.18))
+		&"chime": # A part of the portrait comes alive.
+			for f in [523.0, 659.0, 784.0]:
+				var part := _tone(1.4, func(_t: float) -> float: return f, 0.0, func(t: float) -> float: return 0.25 * minf(t * 60.0, 1.0) * exp(-t * 2.5))
+				if samples.is_empty():
+					samples = part
+				else:
+					_mix(samples, part)
 		&"drawer":
 			samples = _noise(rng, 0.45, 0.5, func(t: float) -> float: return 0.6 * sin(PI * t / 0.45))
 		_:

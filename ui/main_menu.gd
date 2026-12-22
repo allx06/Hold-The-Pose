@@ -3,7 +3,7 @@ extends Control
 ## Difficulty only changes statue tuning (speeds, lock times, touches, hunters, camera shots); puzzles stay
 ## the same. The choice is remembered between sessions.
 
-const FIRST_LEVEL := "res://levels/school.tscn"
+const FIRST_LEVEL := "res://ui/prologue.tscn" ## The prologue, which then loads the school.
 const DIFFICULTY_NAMES := ["Easy", "Normal", "Hard"]
 const DIFFICULTY_HINTS := [
 	"Statues are slower, a glance holds them longer, 3 touches before a restart, 5 photos per room.",

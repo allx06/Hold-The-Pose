@@ -17,6 +17,55 @@ const SCHOOL_OUT := "res://levels/school.tscn"
 const SCHOOL_SCRIPT := "res://scripts/levels/school.gd"
 const UPPER := 4.5
 const LOWER := -4.5
+## The seven students on the memorial and the sign-in sheet (story text, Phase 5.4). Ann is not among them.
+const VICTIMS := ["Paolo Aquino", "Bea Lim", "Carmen Diaz", "Joel Navarro", "Lia Tan", "Miguel Ramos", "Nina Velasco"]
+const SIGN_IN_TIMES := ["6:05 PM", "6:12 PM", "6:30 PM", "6:31 PM", "7:02 PM", "7:15 PM", "7:48 PM"]
+## Optional notes (Phase 5.4): [node name, position, yaw, title, body, thought]. Not needed to finish;
+## they hint at the fire and at Ann being overlooked.
+const NOTES := [
+	# Entrance hall
+	["NoteDemolition", Vector3(-3.1, 1.01, 1.5), 0.3, "Demolition notice (office copy)",
+		"HOLLIS SCHOOL OF ART\nThe building is condemned and will be demolished. All remaining contents are to be disposed of with the structure.\n\nNo items will be recovered.", "Everything here goes in seven days."],
+	["NoteCleaning", Vector3(-5.4, 0.46, -2.6), 0.0, "Cleaning schedule",
+		"Mon: halls, stairs\nWed: studio (DO NOT move the easels)\nFri: classroom 2-B\n\nNote from J.: the statues in the hall face the wall. I turn them back every morning. Somebody keeps turning them round.", ""],
+	["NoteLostFound", Vector3(4.3, 0.01, 2.4), 0.5, "Lost and found",
+		"1 scarf (green)\n1 umbrella\n12 pencils, all sharpened, left on the studio easel every night for a month. Owner never came.", "Every night for a month."],
+	# Classroom
+	["NoteComplaint", Vector3(-4.8, 0.76, -8.4), 0.2, "Complaint slip",
+		"To the office: I left my bag in 2-B after class and came back at 8. The plaster models were all facing the door. They face the windows. I did not imagine it. - B. Lim", "Bea Lim. She's on the plaque."],
+	["NoteSeating", Vector3(-7.2, 0.76, -13.2), -0.1, "Seating chart, Drawing II",
+		"Twenty desks, twenty names in neat capitals. The back row, last seat, is blank. Someone has drawn a tiny statue in the empty box.", ""],
+	["NoteSupplies", Vector3(-4.6, 0.76, -13.5), 0.4, "Supply order",
+		"Charcoal x 40\nKneaded erasers x 40\nFixative x 12\nPlaster (casting) x 6 bags - for Ms. Reyes, figure models", ""],
+	# Plaster room
+	["NoteCastingLog", Vector3(-6.4, 0.86, -19.1), 0.1, "Casting log",
+		"Model 4: arm re-cast (cracked)\nModel 6: face sanded smooth, too 'expressive' - Ms. R.\nModel 7: moved again overnight. Not funny.", "Too expressive. So they took the faces off."],
+	["NoteGuard", Vector3(-8.5, 0.01, -27.6), 0.6, "Night guard's note",
+		"Plaster room light left on again. Third time. Somebody stays late and never signs the book. Saw a girl at the shelves once. When I called out, she was gone.", ""],
+	["NoteMirrors", Vector3(-5.0, 0.86, -19.3), -0.2, "Mirror exercise",
+		"Drawing II, week 6: draw the model only from its reflection. You will find you see it better when you are not staring straight at it.", "Look at it without looking at it."],
+	# Main studio
+	["NoteTimetable", Vector3(3.0, 0.01, -16.2), 0.3, "Life drawing timetable",
+		"Tue / Thu 6 to 9 PM, studio open late.\nSign the studio sheet on arrival.\nLast student out turns off the lamps and the kiln.", "Sign the sheet. She didn't."],
+	["NoteFireDrill", Vector3(6.5, 0.61, -9.0), 0.0, "Fire drill card",
+		"In case of fire: leave by the front stairs. Your teacher will count you against the sign-in sheet.\n\nIf you are not on the sheet, nobody knows you are here.", ""],
+	["NoteTornSketch", Vector3(12.0, 0.01, -16.3), -0.5, "Torn sketch",
+		"A practice model, drawn in a few sure lines. In the corner, very small, the start of a signature: just a looping \"A\".", "She never finished her name either."],
+	# Sculpture hall
+	["NoteFreight", Vector3(5.3, UPPER + 0.01, -40.0), 0.0, "Corridor sign",
+		"STAFF CORRIDOR\nTall works must not be brought through here. Doorways are standard height. Use the main arch.", "Too low for them. Good."],
+	["NoteExhibition", Vector3(15.4, UPPER + 0.01, -34.2), 0.4, "Exhibition label",
+		"\"Figures in Waiting\" - student plaster casts, Drawing II.\nTen works. One unlabelled.", ""],
+	["NoteReyesDiary", Vector3(14.2, UPPER + 2.61, -45.6), 0.2, "Ms. Reyes's planner",
+		"Mon: return portfolios.\nAnn - self-portrait: no face. Unfinished. Again.\n(Talk to her? She never stays after class. Or does she?)", "She stayed every night. Nobody noticed."],
+	# Basement
+	["NoteInspector", Vector3(3.6, LOWER + 0.01, -35.6), 0.0, "Fire inspector's report (copy)",
+		"Origin: basement distribution board. Cause: faulty wiring, reported twice and not repaired.\nThe fire spread up the service shaft to the studio. Seven students were accounted for using the studio sign-in sheet.", "Accounted for. Using the sheet."],
+	["NoteMaintenance", Vector3(-9.5, LOWER + 0.01, -38.2), 0.3, "Maintenance request",
+		"Basement fuse board sparks when the studio lamps are on. Smells like burning. Please send someone before the evening classes.\n(Stamped: LOW PRIORITY)", ""],
+	["NoteRollCall", Vector3(-2.0, LOWER + 1.21, -38.0), -0.2, "Roll call, night of the fire",
+		"Checked against the studio sheet: 7 names. 7 found.\nAll students on the sheet accounted for.\nCase closed.", "Seven on the sheet. Seven found. Case closed."],
+]
 
 
 func _initialize() -> void:
@@ -28,6 +77,27 @@ func _initialize() -> void:
 	print("build_school: ", error_string(err))
 	root_node.free()
 	quit(0 if err == OK else 1)
+
+
+## The night-of-the-fire sign-in list, one "Name . . . in 6:05 PM" line each.
+func _sign_in_list(sep: String) -> String:
+	var out := ""
+	for i in VICTIMS.size():
+		out += "    %s . . .%s%s\n" % [VICTIMS[i], sep, SIGN_IN_TIMES[i]]
+	return out
+
+
+## Optional paper notes lying around the school (Phase 5.4).
+func _notes() -> void:
+	var notes := Node3D.new()
+	notes.name = "Notes"
+	_add(root_node, notes)
+	var paper := _mat("note", Color(0.85, 0.82, 0.72))
+	for n in NOTES:
+		var note := _solid(notes, n[0], Vector3(0.22, 0.01, 0.3), n[1], paper, INTERACTABLE, INSPECTABLE, false)
+		note.rotation.y = n[2]
+		(note.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.4, 0.2, 0.45)
+		_text(note, "Read", n[3], n[4], n[5])
 
 
 func _box_room(parent: Node, name: String, min_c: Vector3, max_c: Vector3) -> void:
@@ -173,9 +243,10 @@ func _build() -> void:
 	_solid(hall, "LedgerPodium", Vector3(0.6, 1.0, 0.5), Vector3(2.4, 0.5, 3.6), wood)
 	var ledger := _solid(root_node, "Ledger", Vector3(0.45, 0.06, 0.32), Vector3(2.4, 1.03, 3.6), _mat("paper", Color(0.75, 0.7, 0.58)),
 		INTERACTABLE, INSPECTABLE, false)
-	_text(ledger, "Read the ledger", "After-hours ledger",
-		"A column of names and times, the last entry three years old.\n(Text to be written in Phase 5.4.)",
-		"Somebody should have signed out that night.")
+	_text(ledger, "Sign the ledger", "After-hours ledger",
+		"Names and times in a dozen hands. The last page is the night of the fire, twelve years ago:\n\n" + _sign_in_list("  in ") +
+		"\nThe page has never been turned. Under the last line, out of old habit, you write your own:\n    Mai Santos . . . in 9:41 PM",
+		"Old habits. Nobody is here to check.")
 	_solid(hall, "ReceptionDesk", Vector3(3.0, 1.0, 0.8), Vector3(-3.5, 0.5, 1.5), wood)
 	_solid(hall, "BenchWest", Vector3(0.6, 0.45, 2.4), Vector3(-5.4, 0.225, -2.0), wood)
 	_solid(hall, "BenchEast", Vector3(0.6, 0.45, 2.4), Vector3(5.4, 0.225, -2.0), wood)
@@ -183,8 +254,17 @@ func _build() -> void:
 	var memorial := _solid(root_node, "Memorial", Vector3(1.0, 0.7, 0.06), Vector3(3.5, 1.7, -4.67), _mat("brass", Color(0.45, 0.36, 0.18)),
 		WORLD | INTERACTABLE, INSPECTABLE, false)
 	_text(memorial, "Read the plaque", "Memorial plaque",
-		"IN MEMORY OF THE SEVEN STUDENTS\nWHO WERE LOST IN THE STUDIO FIRE\n\n(seven names, to be written in Phase 5.4)",
+		"IN MEMORY OF THE SEVEN STUDENTS\nWHO WERE LOST IN THE STUDIO FIRE\n\n" + "\n".join(VICTIMS) + "\n\n\"Their work remains.\"",
 		"Seven names. Why does it feel like one is missing?")
+	# The names, readable on the plaque itself. The Seen ending adds an eighth in pencil.
+	var names := Label3D.new()
+	names.name = "Names"
+	names.text = "IN MEMORY OF\n" + "\n".join(VICTIMS)
+	names.font_size = 18
+	names.pixel_size = 0.0022
+	names.modulate = Color(0.95, 0.85, 0.55)
+	names.position = Vector3(0, 0.02, 0.035)
+	_add(memorial, names)
 	_solid(hall, "Pillar1", Vector3(0.6, 4.0, 0.6), Vector3(-2.5, 2.0, -2.0), _mat("plaster", Color()))
 	_solid(hall, "Pillar2", Vector3(0.6, 4.0, 0.6), Vector3(2.5, 2.0, -2.0), _mat("plaster", Color()))
 	_solid(hall, "BustPlinth", Vector3(0.6, 1.0, 0.6), Vector3(4.9, 0.5, 0.6), stone)
@@ -197,7 +277,7 @@ func _build() -> void:
 	var portrait := _solid(root_node, "Portrait", Vector3(0.08, 1.0, 0.8), Vector3(9.0, 1.6, -12), _mat("canvas", Color(0.82, 0.78, 0.66)),
 		WORLD | INTERACTABLE, INSPECTABLE, false)
 	_text(portrait, "Draw on the portrait", "Unfinished portrait",
-		"A girl's portrait, never finished: no eyes, no hands, only the outline of a face.\nThe pencil on the easel ledge is still sharp.",
+		"A girl's portrait, never finished: no eyes, no hands, only the outline of a face. Everything else in the studio is black with old smoke. The canvas is clean.\nThe pencil on the easel ledge is still sharp. Out of habit, you add a few lines to the jaw.",
 		"She looks like she is waiting for someone to finish her.")
 	for i in 4:
 		_solid(studio, "Stool%d" % i, Vector3(0.4, 0.6, 0.4), Vector3(6.5 + (i % 2) * 5.0, 0.3, -9.0 - (i / 2) * 6.0), wood)
@@ -225,7 +305,7 @@ func _build() -> void:
 	_mesh_box(drawer, "Box", Vector3(0.6, 0.14, 0.6), Vector3.ZERO, _mat("drawer", Color(0.3, 0.2, 0.13)))
 	var sketchbook := _clue(drawer, "Sketchbook", Vector3(-0.1, 0.1, 0.05), Vector3(0.3, 0.05, 0.22), Color(0.55, 0.12, 0.1), &"sketchbook",
 		"Take the sketchbook", "Ann's sketchbook",
-		"Page after page of the practice models, drawn from every side. In the margins: tiny eyes, sketched over and over until they look back.",
+		"Page after page of the practice models, drawn from every side, every angle, at every hour. Then one page of eyes: her own, sketched and crossed out, again and again, until the paper tore.\n\nOn the last page, small:\n\"If I can't see myself, maybe someone else will.\"",
 		"She drew them like they were alive.",
 		"Ann's sketchbook, from the teacher's desk. She drew the statues like they were alive. (Ann's eyes)")
 	(sketchbook.get_node("CollisionShape3D").shape as BoxShape3D).size = Vector3(0.3, 0.2, 0.4)
@@ -258,8 +338,8 @@ func _build() -> void:
 	_mesh_box(plaster, "PhotoFrame", Vector3(0.05, 0.55, 0.7), Vector3(-11.47, 3.25, -26.2), frame_mat)
 	_clue(root_node, "ClassPhoto", Vector3(-11.42, 3.25, -26.2), Vector3(0.03, 0.45, 0.6), Color(0.6, 0.58, 0.5), &"class_photo",
 		"Take the photo", "Class photo",
-		"The whole art class on the studio steps. Everyone is looking at the camera except one girl at the edge, whose hands are folded over a sketchbook.",
-		"Nobody wrote her name on the back.",
+		"The whole art class on the studio steps, everyone smiling at the camera. At the very edge, a girl turned half away, blurred, as if the shutter caught her leaving. Her hands are clasped around a pencil.\n\nThe caption names everyone. The last name is a thumb-smudge.",
+		"Nobody even waited for her to smile.",
 		"The class photo, from the top shelf in the plaster room. Ann is at the edge, hands on her sketchbook. (Ann's hands)")
 	var chalk: Label3D = load("res://scripts/interaction/photo_secret.gd").new()
 	chalk.name = "ChalkAnn"
@@ -323,8 +403,8 @@ func _build() -> void:
 		_solid(sculpture, "Plinth%d" % i, Vector3(0.9, 1.2, 0.9), Vector3(9.5 + (i % 2) * 4.0, UPPER + 0.6, -35.5 - (i / 2) * 7.5), stone)
 	_clue(root_node, "TeachersLetter", Vector3(8.8, UPPER + 3.62, -45.4), Vector3(0.3, 0.02, 0.22), Color(0.85, 0.82, 0.72), &"teachers_letter",
 		"Read the letter", "Ms. Reyes's letter",
-		"An unsent letter to the school board, asking why one student's name was left off the memorial. (Full text in Phase 5.4.)",
-		"She tried to tell them.",
+		"A letter in Ms. Reyes's careful hand, dated the week after the fire. Never sent.\n\n\"Ann,\nI failed your portrait for having no face. I told you it was unfinished. I realise now that I never learned yours. Three years in my class, and I could not draw you from memory if I tried.\nI am sorry.\"\n\nFolded inside: a small student ID photo, burned at one corner. A quiet face, looking straight at you.",
+		"Even her teacher forgot her face.",
 		"Ms. Reyes's letter, from the sculpture hall balcony. She knew Ann's face had been forgotten. (Ann's face)")
 	var arch: StaticBody3D = _solid(root_node, "ArchDoor", Vector3(2.0, 3.4, 0.15), Vector3(12.0, UPPER + 1.7, -39.5),
 		_mat("dark_wood", Color()), WORLD | INTERACTABLE, load("res://scripts/interaction/door.gd"), false)
@@ -363,8 +443,9 @@ func _build() -> void:
 		fuse.set("fuse_flag", f[1])
 	_clue(root_node, "SignInSheet", Vector3(-5.0, LOWER + 0.82, -45.4), Vector3(0.3, 0.02, 0.36), Color(0.35, 0.3, 0.24), &"sign_in_sheet",
 		"Take the sign-in sheet", "Burned sign-in sheet",
-		"The studio sign-in sheet from the night of the fire, scorched at the edges. Seven names. In the margin, alone, a small pencilled \"A\".",
-		"She was there. She was there the whole time.",
+		"The studio sign-in sheet from the night of the fire, scorched at the edges:\n\n" + _sign_in_list("  ") +
+		"\nIn the margin, in a smaller hand, someone started to sign and stopped. Just a single letter:\n    A",
+		"She was here. Nobody counted her.",
 		"The burned sign-in sheet, from the basement. Every name but Ann's, and an \"A\" in the margin. (Ann's signature)")
 
 	# --- Doors and gates in unlock order.
@@ -420,6 +501,8 @@ func _build() -> void:
 		_threshold_at(plain, d[0], Vector3(7.3, UPPER, d[1]), PI / 2.0, "")
 		plain.get_node(String(d[0])).set("safe", false)
 
+	_notes()
+
 	# --- Statues: the tutorial bust in the hall and the classroom's two practice models.
 	var statue_scene: PackedScene = load("res://scenes/statue.tscn")
 	var statues := Node3D.new()
@@ -441,7 +524,13 @@ func _build() -> void:
 			["TallNorth", Vector3(11.0, UPPER, -37.0), PI / 2.0, &"sculpture_hall", 2, false],
 			# Basement (4.5): two practice models in the dark.
 			["BasementWest", Vector3(-8.5, LOWER, -40.0), PI / 2.0, &"basement", 0, false],
-			["BasementEast", Vector3(-1.0, LOWER, -44.6), 0.0, &"basement", 0, false]]:
+			["BasementEast", Vector3(-1.0, LOWER, -44.6), 0.0, &"basement", 0, false],
+			# Studio finale (5.2): four practice models around the far side of the easel, hidden until Mai starts to
+			# finish the portrait. They come round the easel toward her, so a look up from the canvas catches them.
+			["FinaleNW", Vector3(12.2, 0, -9.7), -2.0, &"studio", 0, false],
+			["FinaleSW", Vector3(12.2, 0, -14.3), -1.1, &"studio", 0, false],
+			["FinaleNE", Vector3(12.9, 0, -7.6), 2.4, &"studio", 0, false],
+			["FinaleSE", Vector3(12.9, 0, -16.4), 0.8, &"studio", 0, false]]:
 		var s: Node3D = statue_scene.instantiate()
 		s.name = data[0]
 		s.position = data[1]

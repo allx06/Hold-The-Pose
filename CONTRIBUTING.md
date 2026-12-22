@@ -148,7 +148,11 @@ Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/tes
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_plaster_room.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_sculpture_hall.gd
 Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_basement.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_prologue.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_finale.gd
+Godot_v4.8-stable_win64_console.exe --headless --path . --script res://tests/test_story_text.gd
 Godot_v4.8-stable_win64_console.exe --headless --fixed-fps 60 --path . --script res://tests/test_school_playthrough.gd
+Godot_v4.8-stable_win64_console.exe --headless --fixed-fps 60 --path . --script res://tests/test_finale_balance.gd
 ```
 
 Run without `--headless` to also test mouse look. `test_phase1_done_when.gd` simulates six minutes of play with
@@ -278,3 +282,29 @@ setup, three times, using each room's intended solution while glancing back ever
 that gets within 2.6 m. It checks that every run finishes, with 0 to 2 restarts in each room. Its times are a
 bot's walking time (about 2.5 to 3.5 minutes for the whole school), far below a person's, so the 30 to 45 minute
 target still needs a human playtest.
+
+## Finale and story (Phase 5)
+
+Opening (5.1): Start plays `ui/prologue.tscn`, about 30 s of text cards over black (the review panel's verdict,
+rain on the old school, the demolition notice), then loads the school. Space, Enter or a click moves on a card;
+Esc skips it. In the hall Mai signs the after-hours ledger out of habit, and touching the portrait slams the door.
+
+Drawing minigame (5.2): `ui/drawing.gd` (`DrawingMinigame`) is the canvas overlay. Hold the left mouse button and
+trace the faint guide for Ann's eyes, hands and face; the pencil only moves about 4 guide points a second
+(`INK_RATE`). While the canvas is up, `Statue.eyes_on_canvas` is true, so nothing counts as seen. Space looks up:
+the canvas drops away, the mouse looks around and drawing pauses. Four practice models (`Statues/Finale*`) start
+3 s after drawing begins; the studio lamps come on for the finale (`FinaleLight`, a light zone) so a look up holds
+every model in view. Each finished part sets a `portrait_*` flag and slows the models (`FINALE_SPEEDS`), and a
+restart resumes at the next part.
+
+Signing and endings (5.3): after the face the pencil moves to the signature line, on Mai's name. Holding it over a
+name for a second signs it. Ann's name gives the Seen ending: the statues turn to the portrait and bow, morning
+light comes in, the front door opens and "Ann" is pencilled onto the memorial. Mai's name gives the Lifeless
+ending: a new statue with her face stands at the easel. Both end with `ui/ending.gd`, the epilogue and credits,
+then the main menu.
+
+Story text (5.4): clue, ledger and memorial text follow the design doc. 18 optional notes (`Notes`, three per room)
+are in `NOTES` in `tools/build_school.gd`.
+
+Tuning (5.2): `tests/test_finale_balance.gd` draws at a steady pace and checks that looking up every 3 to 4 s
+finishes the portrait without a restart (about 40 s, 11 look-ups), while never looking up gets Mai touched.
